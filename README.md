@@ -9,6 +9,16 @@ Behaviors are reimplemented from Marked’s Markdown Dingus, nvALT, and the publ
 - macOS 13+
 - Swift 5.9+
 
+## Demo
+
+A small macOS app with open/save and every feature enabled:
+
+```bash
+swift run MarkdownEditingDemo
+```
+
+Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+
 ## Install
 
 ```swift

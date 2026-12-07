@@ -96,6 +96,13 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
         }
     }
 
+    /// Turns on every feature, including ones that default off (presentation, wiki, wraps).
+    public func enableAllFeatures() {
+        for feature in MarkdownEditingFeature.allCases {
+            set(feature, enabled: true)
+        }
+    }
+
     // MARK: - Snapshot for engine calls
 
     public func resolvedStyle() -> MarkdownEditingStyle {

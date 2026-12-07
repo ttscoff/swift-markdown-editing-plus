@@ -19,6 +19,11 @@ open class MarkdownTextView: NSTextView {
         commonInit()
     }
 
+    public override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        commonInit()
+    }
+
     public required init?(coder: NSCoder) {
         super.init(coder: coder)
         commonInit()

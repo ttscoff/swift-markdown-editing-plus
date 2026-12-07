@@ -10,12 +10,21 @@ let package = Package(
         .library(
             name: "MarkdownEditing",
             targets: ["MarkdownEditing"]
+        ),
+        .executable(
+            name: "MarkdownEditingDemo",
+            targets: ["MarkdownEditingDemo"]
         )
     ],
     targets: [
         .target(
             name: "MarkdownEditing",
             path: "Sources/MarkdownEditing"
+        ),
+        .executableTarget(
+            name: "MarkdownEditingDemo",
+            dependencies: ["MarkdownEditing"],
+            path: "Demo"
         ),
         .testTarget(
             name: "MarkdownEditingTests",

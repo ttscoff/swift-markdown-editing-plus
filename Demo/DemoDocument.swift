@@ -1,0 +1,137 @@
+import AppKit
+import Combine
+import Foundation
+import UniformTypeIdentifiers
+
+@MainActor
+final class DemoDocument: ObservableObject {
+    @Published var text: String
+    @Published var fileURL: URL?
+    @Published var isDirty: Bool = false
+
+    private static let markdownType = UTType(filenameExtension: "md") ?? .plainText
+
+    init() {
+        self.text = Self.makeStarter()
+    }
+
+    private static func makeStarter() -> String {
+        #"""
+        # MarkdownEditing Demo
+
+        All editing features are enabled. Try:
+
+        - Character pairing: type `(` or `[` or `*`
+        - Lists: type `- item` then Return
+        - Code fences: type a fence opener then Return
+        - **Bold** with ⌘B, _italic_ with ⌘I
+        - Links with ⌘K, magic reference with F6, footnote with F7
+        - Tasks: ⌥⌘T, click a checkbox to toggle
+        - Wiki links: type `[[` then complete a sample title
+        - CriticMarkup wrap and cleanup via the text view actions
+
+        ```swift
+        print("fence pairing")
+        ```
+
+        > Blockquotes continue on Return
+
+        1. Ordered lists renumber
+        2. After edits
+
+        Paste a URL over selected text to make a Markdown link.
+        """#
+    }
+
+    var windowTitle: String {
+        let name = fileURL?.lastPathComponent ?? "Untitled.md"
+        return isDirty ? "\(name) — Edited" : name
+    }
+
+    func newDocument() {
+        guard confirmDiscardIfNeeded() else { return }
+        text = ""
+        fileURL = nil
+        isDirty = false
+    }
+
+    func open() {
+        guard confirmDiscardIfNeeded() else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.plainText, .text, Self.markdownType]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.title = "Open Markdown"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            text = try String(contentsOf: url, encoding: .utf8)
+            fileURL = url
+            isDirty = false
+        } catch {
+            presentError(error, title: "Couldn't Open File")
+        }
+    }
+
+    func save() {
+        if let fileURL {
+            write(to: fileURL)
+        } else {
+            saveAs()
+        }
+    }
+
+    func saveAs() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [Self.markdownType, .plainText]
+        panel.canCreateDirectories = true
+        panel.title = "Save Markdown"
+        panel.nameFieldStringValue = fileURL?.lastPathComponent ?? "Untitled.md"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        write(to: url)
+    }
+
+    func updateText(_ newText: String) {
+        if text != newText {
+            text = newText
+            isDirty = true
+        }
+    }
+
+    private func write(to url: URL) {
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            fileURL = url
+            isDirty = false
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        } catch {
+            presentError(error, title: "Couldn't Save File")
+        }
+    }
+
+    private func confirmDiscardIfNeeded() -> Bool {
+        guard isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Do you want to save the changes you made?"
+        alert.informativeText = "Your changes will be lost if you don't save them."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            save()
+            return !isDirty
+        case .alertSecondButtonReturn:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func presentError(_ error: Error, title: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        alert.alertStyle = .warning
+        alert.runModal()
+    }
+}
