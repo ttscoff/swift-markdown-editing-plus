@@ -25,8 +25,13 @@ final class StructureAndCommandsTests: XCTestCase {
     func testCheckboxClick() {
         let text = "- [ ] task"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        // Click on the space inside [ ]
         let edit = TaskLists.toggleCheckbox(at: 3, in: ctx)
         XCTAssertTrue(edit?.replacement.contains("[x]") == true)
+        // Click on the bullet should not toggle
+        XCTAssertNil(TaskLists.toggleCheckbox(at: 0, in: ctx))
+        // Click in the task text should not toggle
+        XCTAssertNil(TaskLists.toggleCheckbox(at: 7, in: ctx))
     }
 
     func testMoveBlockDown() {
@@ -85,6 +90,35 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertFalse(config.isEnabled(.listContinuation))
         config.bind(.blockquoteContinuation) { false }
         XCTAssertFalse(config.isEnabled(.blockquoteContinuation))
+    }
+
+    func testUnorderedBulletBinding() {
+        let suiteName = "MarkdownEditingTests.bullet.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let config = MarkdownEditingConfiguration(defaults: defaults)
+        XCTAssertEqual(config.resolvedStyle().unorderedBullet, .asterisk)
+        config.bindUnorderedBullet(key: "MarkdownListMarker", default: .dash)
+        XCTAssertEqual(config.resolvedStyle().unorderedBullet, .dash)
+        defaults.set("-", forKey: "MarkdownListMarker")
+        XCTAssertEqual(config.resolvedStyle().unorderedBullet, .dash)
+        defaults.set("+", forKey: "MarkdownListMarker")
+        XCTAssertEqual(config.resolvedStyle().unorderedBullet, .plus)
+        config.setUnorderedBullet(.asterisk)
+        XCTAssertEqual(config.resolvedStyle().unorderedBullet, .asterisk)
+        config.bindUnorderedBullet { .plus }
+        XCTAssertEqual(config.resolvedStyle().unorderedBullet, .plus)
+    }
+
+    func testListCycleUsesConfiguredBullet() {
+        let style = MarkdownEditingStyle(unorderedBullet: .dash)
+        let ctx = EditingContext(
+            text: "paragraph",
+            selectedRange: NSRange(location: 0, length: 0),
+            style: style
+        )
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement.trimmingCharacters(in: .newlines), "- paragraph")
     }
 
     func testTabMagicLink() {

@@ -17,7 +17,9 @@ A small macOS app with open/save and every feature enabled:
 swift run MarkdownEditingDemo
 ```
 
-Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+
+If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
 ## Install
 
@@ -120,7 +122,27 @@ config.bind(.characterPairing, key: "UseAutoPairing", default: true)
 config.set(.wikiCompletion, enabled: true)
 ```
 
-Style (bullet character, bold/italic markers, indent mode, tab width) lives on `MarkdownEditingConfiguration.style`.
+### Reference and wiki completion
+
+With `.referenceCompletion` enabled, typing `][` (or a definition line `[id`) opens AppKit’s completion list of ids from the document. Choosing an item inserts the id and a closing `]` when needed. `.wikiCompletion` does the same for `[[` titles via `markdownEditingWikiTitles(prefix:)`.
+
+### Style (bullet, emphasis markers)
+
+List cycle, new task markers, and similar inserts use the configured unordered bullet (`*`, `-`, or `+`). Same three-layer resolution as features:
+
+```swift
+config.style.unorderedBullet = .dash          // code default
+config.setUnorderedBullet(.plus)              // hard-set
+config.bindUnorderedBullet(key: "MarkdownListMarker", default: .dash)
+config.bindUnorderedBullet { prefs.listBullet }  // live closure
+
+config.bindBoldMarker(key: "MarkdownBoldMarker", default: .asterisk)
+config.bindItalicMarker(key: "MarkdownItalicMarker", default: .underscore)
+```
+
+Store the bullet as the raw character string (`"*"`, `"-"`, or `"+"`) in `UserDefaults`. Indent mode and tab width still live on `configuration.style` directly.
+
+Character pairing only inserts a closer after whitespace or at the start of a line (or when wrapping a selection), so contractions like `don't` are left alone.
 
 ## Wiki titles
 

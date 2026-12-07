@@ -1,0 +1,247 @@
+import Foundation
+
+/// Context for Markdown reference-link / wiki-link completion (nvALT-style).
+public enum LinkCompletionKind: Sendable, Equatable {
+    case none
+    /// Inside `[text][partial` — suggest existing definition ids.
+    case usage
+    /// Inside a definition line `[partial` — suggest used ids that lack definitions.
+    case definition
+    /// Inside `[[partial` — suggest host-provided wiki titles.
+    case wiki
+}
+
+public struct LinkCompletionContext: Sendable, Equatable {
+    public var kind: LinkCompletionKind
+    /// Partial id/title range (UTF-16), from after the opening marker through the caret.
+    public var range: NSRange
+
+    public static let none = LinkCompletionContext(
+        kind: .none,
+        range: NSRange(location: NSNotFound, length: 0)
+    )
+}
+
+public enum ReferenceLinkCompletion {
+    public static func context(
+        in document: String,
+        at location: Int
+    ) -> LinkCompletionContext {
+        let ns = document as NSString
+        guard location >= 0, location <= ns.length else { return .none }
+        if LineHelpers.locationIsInsideFence(in: document, location: max(0, location - 1)) {
+            return .none
+        }
+
+        if let wiki = wikiTitleRange(in: document, at: location) {
+            return LinkCompletionContext(kind: .wiki, range: wiki)
+        }
+
+        let prefix = linePrefix(in: document, upTo: location)
+        let full = NSRange(location: 0, length: (prefix as NSString).length)
+        let lineStart = location - (prefix as NSString).length
+
+        if let usageRegex = try? NSRegularExpression(pattern: #"!?\[[^\]\n]*\]\[([^\]\n]*)$"#),
+           let match = usageRegex.firstMatch(in: prefix, range: full),
+           match.numberOfRanges > 1 {
+            var query = match.range(at: 1)
+            query.location += lineStart
+            return LinkCompletionContext(kind: .usage, range: query)
+        }
+
+        if let defRegex = try? NSRegularExpression(pattern: #"^[ ]{0,3}\[([^\]\n]*)$"#),
+           let match = defRegex.firstMatch(in: prefix, range: full),
+           match.numberOfRanges > 1 {
+            var query = match.range(at: 1)
+            query.location += lineStart
+            return LinkCompletionContext(kind: .definition, range: query)
+        }
+
+        return .none
+    }
+
+    public static func wikiTitleRange(in document: String, at location: Int) -> NSRange? {
+        let ns = document as NSString
+        guard location >= 0, location <= ns.length else { return nil }
+        let prefixRange = linePrefixRange(in: document, upTo: location)
+        guard location >= prefixRange.location + 2 else { return nil }
+
+        let search = NSRange(location: prefixRange.location, length: location - prefixRange.location)
+        let open = ns.range(of: "[[", options: [.backwards, .literal], range: search)
+        guard open.location != NSNotFound else { return nil }
+
+        let titleStart = open.location + 2
+        guard titleStart <= location else { return nil }
+        if titleStart < location {
+            let first = Character(UnicodeScalar(ns.character(at: titleStart))!)
+            if first.isWhitespace || first.isNewline { return nil }
+        }
+        for index in titleStart..<location {
+            let ch = Character(UnicodeScalar(ns.character(at: index))!)
+            if ch == "[" || ch == "]" || ch == "|" || ch == "#" {
+                return nil
+            }
+        }
+        return NSRange(location: titleStart, length: location - titleStart)
+    }
+
+    /// Just opened a usage `][` or a definition line `[`.
+    public static func justOpened(in document: String, at location: Int) -> Bool {
+        let ns = document as NSString
+        guard location <= ns.length else { return false }
+        if location >= 2 {
+            let prev = ns.substring(with: NSRange(location: location - 2, length: 2))
+            if prev == "][" { return true }
+        }
+        let prefix = linePrefix(in: document, upTo: location)
+        return prefix.range(of: #"^[ ]{0,3}\[$"#, options: .regularExpression) != nil
+    }
+
+    public static func candidates(
+        in document: String,
+        kind: LinkCompletionKind,
+        query: String,
+        extraIDs: [String] = [],
+        wikiTitles: [String] = []
+    ) -> [String] {
+        switch kind {
+        case .none:
+            return []
+        case .wiki:
+            return filter(wikiTitles, query: query)
+        case .usage:
+            let refs = collectReferences(in: document)
+            var ids = refs.definitions
+            ids.append(contentsOf: extraIDs)
+            return filter(Array(Set(ids)), query: query)
+        case .definition:
+            let refs = collectReferences(in: document)
+            let defined = Set(refs.definitions.map { normalizeKey($0) })
+            var missing = refs.used.filter { !defined.contains(normalizeKey($0)) }
+            missing.append(contentsOf: extraIDs.filter { !defined.contains(normalizeKey($0)) })
+            return filter(Array(Set(missing)), query: query)
+        }
+    }
+
+    public static func insertion(for label: String, hasClosingBracket: Bool) -> String {
+        hasClosingBracket ? label : label + "]"
+    }
+
+    public static func wikiInsertion(for title: String, in document: String, after range: NSRange) -> String {
+        let ns = document as NSString
+        let end = NSMaxRange(range)
+        if end + 2 <= ns.length {
+            let next = ns.substring(with: NSRange(location: end, length: 2))
+            if next == "]]" { return title }
+        }
+        if end < ns.length, Character(UnicodeScalar(ns.character(at: end))!) == "]" {
+            // single ] — still add one more for wiki
+            return title + "]"
+        }
+        return title + "]]"
+    }
+
+    // MARK: - Internals
+
+    private struct Refs {
+        var definitions: [String]
+        var used: [String]
+    }
+
+    private static func collectReferences(in document: String) -> Refs {
+        var definitions: [String] = []
+        var used: [String] = []
+        var definedKeys = Set<String>()
+        var usedKeys = Set<String>()
+        var inFence = false
+        var fenceChar: Character?
+
+        LineHelpers.enumerateLines(in: document) { line in
+            if let fence = LineHelpers.isFenceLine(line.content) {
+                let marker = fence.marker.first
+                if !inFence {
+                    inFence = true
+                    fenceChar = marker
+                } else if marker == fenceChar {
+                    inFence = false
+                    fenceChar = nil
+                }
+                return
+            }
+            if inFence { return }
+
+            let content = line.content
+            let ns = content as NSString
+            if let defRegex = try? NSRegularExpression(pattern: #"^[ ]{0,3}\[([^\]\n]+)\]:"#),
+               let match = defRegex.firstMatch(in: content, range: NSRange(location: 0, length: ns.length)),
+               match.numberOfRanges > 1 {
+                let label = normalizeLabel(ns.substring(with: match.range(at: 1)))
+                let key = normalizeKey(label)
+                if !label.isEmpty, !definedKeys.contains(key) {
+                    definedKeys.insert(key)
+                    definitions.append(label)
+                }
+                return
+            }
+
+            if let usageRegex = try? NSRegularExpression(pattern: #"!?\[([^\]\n]*)\]\[([^\]\n]*)\]"#) {
+                for match in usageRegex.matches(in: content, range: NSRange(location: 0, length: ns.length))
+                where match.numberOfRanges >= 3 {
+                    let explicit = normalizeLabel(ns.substring(with: match.range(at: 2)))
+                    let text = normalizeLabel(ns.substring(with: match.range(at: 1)))
+                    let label = explicit.isEmpty ? text : explicit
+                    let key = normalizeKey(label)
+                    if !label.isEmpty, !usedKeys.contains(key) {
+                        usedKeys.insert(key)
+                        used.append(label)
+                    }
+                }
+            }
+        }
+
+        return Refs(definitions: definitions, used: used)
+    }
+
+    private static func filter(_ source: [String], query: String) -> [String] {
+        let filtered: [String]
+        if query.isEmpty {
+            filtered = source
+        } else {
+            filtered = source.filter {
+                $0.range(of: query, options: .caseInsensitive) != nil
+            }
+        }
+        return filtered.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+    }
+
+    private static func normalizeLabel(_ value: String) -> String {
+        value
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private static func normalizeKey(_ value: String) -> String {
+        normalizeLabel(value).lowercased()
+    }
+
+    private static func linePrefix(in document: String, upTo location: Int) -> String {
+        let range = linePrefixRange(in: document, upTo: location)
+        return (document as NSString).substring(with: range)
+    }
+
+    private static func linePrefixRange(in document: String, upTo location: Int) -> NSRange {
+        let ns = document as NSString
+        let loc = min(max(0, location), ns.length)
+        if loc == 0 { return NSRange(location: 0, length: 0) }
+        let newline = ns.rangeOfCharacter(
+            from: .newlines,
+            options: .backwards,
+            range: NSRange(location: 0, length: loc)
+        )
+        let start = newline.location == NSNotFound ? 0 : NSMaxRange(newline)
+        return NSRange(location: start, length: loc - start)
+    }
+}

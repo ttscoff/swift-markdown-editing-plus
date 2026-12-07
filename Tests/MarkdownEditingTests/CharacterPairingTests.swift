@@ -56,4 +56,30 @@ final class CharacterPairingTests: XCTestCase {
             "==hi=="
         )
     }
+
+    func testApostropheDoesNotPairInContraction() {
+        let ctx = EditingContext(text: "don", selectedRange: NSRange(location: 3, length: 0))
+        let edit = CharacterPairing.edit(inserting: "'", in: ctx, options: options)
+        XCTAssertNil(edit, "mid-word apostrophe must insert normally, not don''")
+    }
+
+    func testApostrophePairsAfterWhitespace() {
+        let ctx = EditingContext(text: "say ", selectedRange: NSRange(location: 4, length: 0))
+        let edit = CharacterPairing.edit(inserting: "'", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "''")
+        XCTAssertEqual(edit?.selectedRange.location, 5)
+    }
+
+    func testPairAfterNewline() {
+        let ctx = EditingContext(text: "a\n", selectedRange: NSRange(location: 2, length: 0))
+        let edit = CharacterPairing.edit(inserting: "(", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "()")
+    }
+
+    func testNoPairAfterLetterEvenForBracket() {
+        let ctx = EditingContext(text: "foo", selectedRange: NSRange(location: 3, length: 0))
+        XCTAssertNil(CharacterPairing.edit(inserting: "(", in: ctx, options: options))
+        XCTAssertNil(CharacterPairing.edit(inserting: "*", in: ctx, options: options))
+    }
 }
+

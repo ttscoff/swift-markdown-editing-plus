@@ -4,6 +4,9 @@ import AppKit
 open class MarkdownTextView: NSTextView {
     public let markdownController = MarkdownEditingController()
 
+    /// True while invoking `complete(_:)` so AppKit's intermediate "final" insert is ignored.
+    private var isAutocompleting = false
+
     public var markdownConfiguration: MarkdownEditingConfiguration {
         get { markdownController.configuration }
         set { markdownController.configuration = newValue }
@@ -49,19 +52,24 @@ open class MarkdownTextView: NSTextView {
             text = s.string
         } else {
             super.insertText(string, replacementRange: replacementRange)
+            scheduleLinkCompletionIfNeeded()
             return
         }
         if markdownController.handleInsert(text) {
+            scheduleLinkCompletionIfNeeded()
             return
         }
         super.insertText(string, replacementRange: replacementRange)
+        scheduleLinkCompletionIfNeeded()
     }
 
     open override func deleteBackward(_ sender: Any?) {
         if markdownController.handleDeleteBackward() {
+            scheduleLinkCompletionIfNeeded()
             return
         }
         super.deleteBackward(sender)
+        scheduleLinkCompletionIfNeeded()
     }
 
     open override func insertNewline(_ sender: Any?) {
@@ -130,15 +138,36 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if let layoutManager, let textContainer {
-            let glyphIndex = layoutManager.glyphIndex(for: point, in: textContainer, fractionOfDistanceThroughGlyph: nil)
-            let charIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
-            if markdownController.handleMouseDown(at: charIndex) {
-                return
-            }
+        if let charIndex = characterIndexForMouseEvent(event),
+           markdownController.handleMouseDown(at: charIndex) {
+            return
         }
         super.mouseDown(with: event)
+    }
+
+    /// Maps a mouse event to a UTF-16 character index, accounting for text container inset.
+    private func characterIndexForMouseEvent(_ event: NSEvent) -> Int? {
+        guard let layoutManager, let textContainer else { return nil }
+        var point = convert(event.locationInWindow, from: nil)
+        point.x -= textContainerOrigin.x
+        point.y -= textContainerOrigin.y
+        var fraction: CGFloat = 0
+        let index = layoutManager.characterIndex(
+            for: point,
+            in: textContainer,
+            fractionOfDistanceBetweenInsertionPoints: &fraction
+        )
+        let length = (string as NSString).length
+        guard length > 0 else { return nil }
+        return min(index, length - 1)
+    }
+
+    open override var rangeForUserCompletion: NSRange {
+        let range = markdownController.rangeForUserCompletion()
+        if range.location != NSNotFound {
+            return range
+        }
+        return super.rangeForUserCompletion
     }
 
     open override func completions(
@@ -146,9 +175,63 @@ open class MarkdownTextView: NSTextView {
         indexOfSelectedItem index: UnsafeMutablePointer<Int>
     ) -> [String]? {
         if let custom = markdownController.completions(forPartialWordRange: charRange) {
+            index.pointee = custom.isEmpty ? -1 : 0
             return custom
         }
         return super.completions(forPartialWordRange: charRange, indexOfSelectedItem: index)
+    }
+
+    open override func insertCompletion(
+        _ word: String,
+        forPartialWordRange charRange: NSRange,
+        movement: Int,
+        isFinal: Bool
+    ) {
+        var insertion = word
+        if let finalized = markdownController.finalizeCompletionWord(
+            word,
+            forPartialWordRange: charRange,
+            isFinal: isFinal,
+            movement: movement,
+            isAutocompleting: isAutocompleting
+        ) {
+            insertion = finalized
+        }
+        super.insertCompletion(
+            insertion,
+            forPartialWordRange: charRange,
+            movement: movement,
+            isFinal: isFinal
+        )
+
+        if isFinal, !isAutocompleting {
+            // Move past a pre-existing closing bracket when we didn't insert one.
+            let caret = selectedRange().location
+            let ns = string as NSString
+            if caret < ns.length, Character(UnicodeScalar(ns.character(at: caret))!) == "]" {
+                let context = ReferenceLinkCompletion.context(in: string, at: caret)
+                if context.kind == .usage || context.kind == .definition {
+                    setSelectedRange(NSRange(location: caret + 1, length: 0))
+                }
+            }
+        }
+    }
+
+    private func scheduleLinkCompletionIfNeeded() {
+        guard markdownController.shouldOfferLinkCompletion() else { return }
+        NSObject.cancelPreviousPerformRequests(
+            withTarget: self,
+            selector: #selector(performScheduledLinkCompletion),
+            object: nil
+        )
+        perform(#selector(performScheduledLinkCompletion), with: nil, afterDelay: 0)
+    }
+
+    @objc private func performScheduledLinkCompletion() {
+        guard markdownController.shouldOfferLinkCompletion() else { return }
+        isAutocompleting = true
+        complete(nil)
+        isAutocompleting = false
     }
 
     // MARK: - Actions

@@ -67,6 +67,12 @@ public enum CharacterPairing {
             return wrapSelection(String(char), String(closer), in: context)
         }
 
+        // Only auto-pair after whitespace or at the start of the line/document.
+        // Prevents contractions like don't → don''t, and mid-word * / _ pairs.
+        guard canStartPair(at: loc, in: ns) else {
+            return nil
+        }
+
         // Backtick exception: two backticks before cursor → insert single backtick
         if char == "`", loc >= 2 {
             let prev2 = ns.substring(with: NSRange(location: loc - 2, length: 2))
@@ -94,6 +100,13 @@ public enum CharacterPairing {
             replacement: "",
             selectedRange: NSRange(location: loc - 1, length: 0)
         )
+    }
+
+    /// True at document start, or when the previous character is whitespace/newline.
+    public static func canStartPair(at location: Int, in text: NSString) -> Bool {
+        if location <= 0 { return true }
+        let prev = Character(UnicodeScalar(text.character(at: location - 1))!)
+        return prev.isWhitespace || prev.isNewline
     }
 
     private static func wrapSelection(_ prefix: String, _ suffix: String, in context: EditingContext) -> TextEdit {

@@ -43,13 +43,12 @@ struct MarkdownEditorView: NSViewRepresentable {
 
         let config = MarkdownEditingConfiguration()
         config.enableAllFeatures()
-        config.style = MarkdownEditingStyle(
-            unorderedBullet: .asterisk,
-            boldMarker: .asterisk,
-            italicMarker: .underscore,
-            indentMode: .detectFromDocument,
-            tabWidth: 4
-        )
+        config.style.indentMode = .detectFromDocument
+        config.style.tabWidth = 4
+        // Prefer -, overridable by the host (or end-user prefs) without code changes.
+        config.bindUnorderedBullet(key: "MarkdownListMarker", default: .dash)
+        config.bindBoldMarker(key: "MarkdownBoldMarker", default: .asterisk)
+        config.bindItalicMarker(key: "MarkdownItalicMarker", default: .underscore)
 
         scrollView.documentView = textView
         // Configure after the text view is in a scroll view so line numbers can install.

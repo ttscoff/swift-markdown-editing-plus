@@ -3,6 +3,8 @@ import Foundation
 /// Resolves feature flags and style through closures, UserDefaults, then code defaults.
 public final class MarkdownEditingConfiguration: @unchecked Sendable {
     public typealias FeatureProvider = @Sendable () -> Bool
+    public typealias UnorderedBulletProvider = @Sendable () -> MarkdownEditingStyle.UnorderedBullet
+    public typealias EmphasisMarkerProvider = @Sendable () -> MarkdownEditingStyle.EmphasisMarker
 
     private struct FeatureBinding {
         var provider: FeatureProvider?
@@ -13,11 +15,27 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
     }
 
     private var features: [MarkdownEditingFeature: FeatureBinding] = [:]
-    private var styleProviders: [PartialKeyPath<MarkdownEditingStyle>: () -> Any] = [:]
     private let lock = NSLock()
 
+    /// Base style values. Prefer `bindUnorderedBullet` / `setUnorderedBullet` when the
+    /// host or end user should change the list marker without rebuilding this struct.
     public var style: MarkdownEditingStyle
     public var defaults: UserDefaults
+
+    private var unorderedBulletProvider: UnorderedBulletProvider?
+    private var unorderedBulletKey: String?
+    private var unorderedBulletSuite: UserDefaults?
+    private var unorderedBulletBoundDefault: MarkdownEditingStyle.UnorderedBullet?
+
+    private var boldMarkerProvider: EmphasisMarkerProvider?
+    private var boldMarkerKey: String?
+    private var boldMarkerSuite: UserDefaults?
+    private var boldMarkerBoundDefault: MarkdownEditingStyle.EmphasisMarker?
+
+    private var italicMarkerProvider: EmphasisMarkerProvider?
+    private var italicMarkerKey: String?
+    private var italicMarkerSuite: UserDefaults?
+    private var italicMarkerBoundDefault: MarkdownEditingStyle.EmphasisMarker?
 
     public init(
         style: MarkdownEditingStyle = .init(),
@@ -103,9 +121,172 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
         }
     }
 
+    // MARK: - Style: unordered bullet
+
+    public func setUnorderedBullet(_ bullet: MarkdownEditingStyle.UnorderedBullet) {
+        lock.lock()
+        defer { lock.unlock() }
+        style.unorderedBullet = bullet
+        unorderedBulletProvider = nil
+        unorderedBulletKey = nil
+    }
+
+    public func bindUnorderedBullet(
+        key: String,
+        default defaultValue: MarkdownEditingStyle.UnorderedBullet? = nil,
+        defaults suite: UserDefaults? = nil
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        unorderedBulletKey = key
+        unorderedBulletBoundDefault = defaultValue
+        unorderedBulletSuite = suite ?? defaults
+        unorderedBulletProvider = nil
+        let store = unorderedBulletSuite ?? defaults
+        if store.object(forKey: key) == nil, let defaultValue {
+            store.register(defaults: [key: defaultValue.rawValue])
+        }
+    }
+
+    public func bindUnorderedBullet(provider: @escaping UnorderedBulletProvider) {
+        lock.lock()
+        defer { lock.unlock() }
+        unorderedBulletProvider = provider
+        unorderedBulletKey = nil
+    }
+
+    // MARK: - Style: emphasis markers
+
+    public func setBoldMarker(_ marker: MarkdownEditingStyle.EmphasisMarker) {
+        lock.lock()
+        defer { lock.unlock() }
+        style.boldMarker = marker
+        boldMarkerProvider = nil
+        boldMarkerKey = nil
+    }
+
+    public func bindBoldMarker(
+        key: String,
+        default defaultValue: MarkdownEditingStyle.EmphasisMarker? = nil,
+        defaults suite: UserDefaults? = nil
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        boldMarkerKey = key
+        boldMarkerBoundDefault = defaultValue
+        boldMarkerSuite = suite ?? defaults
+        boldMarkerProvider = nil
+        let store = boldMarkerSuite ?? defaults
+        if store.object(forKey: key) == nil, let defaultValue {
+            store.register(defaults: [key: defaultValue.rawValue])
+        }
+    }
+
+    public func bindBoldMarker(provider: @escaping EmphasisMarkerProvider) {
+        lock.lock()
+        defer { lock.unlock() }
+        boldMarkerProvider = provider
+        boldMarkerKey = nil
+    }
+
+    public func setItalicMarker(_ marker: MarkdownEditingStyle.EmphasisMarker) {
+        lock.lock()
+        defer { lock.unlock() }
+        style.italicMarker = marker
+        italicMarkerProvider = nil
+        italicMarkerKey = nil
+    }
+
+    public func bindItalicMarker(
+        key: String,
+        default defaultValue: MarkdownEditingStyle.EmphasisMarker? = nil,
+        defaults suite: UserDefaults? = nil
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        italicMarkerKey = key
+        italicMarkerBoundDefault = defaultValue
+        italicMarkerSuite = suite ?? defaults
+        italicMarkerProvider = nil
+        let store = italicMarkerSuite ?? defaults
+        if store.object(forKey: key) == nil, let defaultValue {
+            store.register(defaults: [key: defaultValue.rawValue])
+        }
+    }
+
+    public func bindItalicMarker(provider: @escaping EmphasisMarkerProvider) {
+        lock.lock()
+        defer { lock.unlock() }
+        italicMarkerProvider = provider
+        italicMarkerKey = nil
+    }
+
     // MARK: - Snapshot for engine calls
 
     public func resolvedStyle() -> MarkdownEditingStyle {
-        style
+        lock.lock()
+        defer { lock.unlock() }
+        var resolved = style
+        resolved.unorderedBullet = resolveUnorderedBulletLocked(base: style.unorderedBullet)
+        resolved.boldMarker = resolveBoldMarkerLocked(base: style.boldMarker)
+        resolved.italicMarker = resolveItalicMarkerLocked(base: style.italicMarker)
+        return resolved
+    }
+
+    private func resolveUnorderedBulletLocked(
+        base: MarkdownEditingStyle.UnorderedBullet
+    ) -> MarkdownEditingStyle.UnorderedBullet {
+        if let unorderedBulletProvider {
+            return unorderedBulletProvider()
+        }
+        if let key = unorderedBulletKey {
+            let store = unorderedBulletSuite ?? defaults
+            if let raw = store.string(forKey: key),
+               let bullet = MarkdownEditingStyle.UnorderedBullet(rawValue: raw) {
+                return bullet
+            }
+            if let unorderedBulletBoundDefault {
+                return unorderedBulletBoundDefault
+            }
+        }
+        return base
+    }
+
+    private func resolveBoldMarkerLocked(
+        base: MarkdownEditingStyle.EmphasisMarker
+    ) -> MarkdownEditingStyle.EmphasisMarker {
+        if let boldMarkerProvider {
+            return boldMarkerProvider()
+        }
+        if let key = boldMarkerKey {
+            let store = boldMarkerSuite ?? defaults
+            if let raw = store.string(forKey: key),
+               let marker = MarkdownEditingStyle.EmphasisMarker(rawValue: raw) {
+                return marker
+            }
+            if let boldMarkerBoundDefault {
+                return boldMarkerBoundDefault
+            }
+        }
+        return base
+    }
+
+    private func resolveItalicMarkerLocked(
+        base: MarkdownEditingStyle.EmphasisMarker
+    ) -> MarkdownEditingStyle.EmphasisMarker {
+        if let italicMarkerProvider {
+            return italicMarkerProvider()
+        }
+        if let key = italicMarkerKey {
+            let store = italicMarkerSuite ?? defaults
+            if let raw = store.string(forKey: key),
+               let marker = MarkdownEditingStyle.EmphasisMarker(rawValue: raw) {
+                return marker
+            }
+            if let italicMarkerBoundDefault {
+                return italicMarkerBoundDefault
+            }
+        }
+        return base
     }
 }

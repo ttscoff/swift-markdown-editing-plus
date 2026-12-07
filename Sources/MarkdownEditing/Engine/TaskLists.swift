@@ -42,17 +42,17 @@ public enum TaskLists {
         )
     }
 
-    /// Toggle checkbox at a character index (click on [ ] / [x]).
+    /// Toggle checkbox at a character index (click on `[ ]` / `[x]`).
     public static func toggleCheckbox(at location: Int, in context: EditingContext) -> TextEdit? {
         let line = LineHelpers.line(in: context.text, containing: location)
         guard let match = LineHelpers.listMatch(in: line.content),
-              case .task(let checked, let bullet) = match.kind else {
+              case .task(let checked, let bullet) = match.kind,
+              let boxRange = checkboxRange(in: line) else {
             return nil
         }
-        // Ensure click is near the checkbox
-        let markerStart = line.range.location + (line.indent as NSString).length
-        let boxRange = NSRange(location: markerStart, length: match.markerLength)
-        guard location >= boxRange.location, location <= NSMaxRange(boxRange) else {
+        // Allow a little slack so clicks on the brackets still count.
+        let hit = NSRange(location: boxRange.location, length: boxRange.length)
+        guard location >= hit.location, location < NSMaxRange(hit) || location == NSMaxRange(hit) else {
             return nil
         }
         let box = checked ? "[ ]" : "[x]"
@@ -62,6 +62,25 @@ public enum TaskLists {
             range: line.range,
             replacement: newContent + trailing,
             selectedRange: context.selectedRange
+        )
+    }
+
+    /// Absolute UTF-16 range of the `[ ]` / `[x]` / `[X]` token on a task line.
+    public static func checkboxRange(in line: LineInfo) -> NSRange? {
+        let indentLength = (line.indent as NSString).length
+        let body = LineHelpers.stripLeadingWhitespace(line.content) as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"^[-*+]\s+(\[[ xX]\])"#),
+              let match = regex.firstMatch(
+                in: body as String,
+                range: NSRange(location: 0, length: body.length)
+              ),
+              match.numberOfRanges >= 2 else {
+            return nil
+        }
+        let boxInBody = match.range(at: 1)
+        return NSRange(
+            location: line.range.location + indentLength + boxInBody.location,
+            length: boxInBody.length
         )
     }
 }

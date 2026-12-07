@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct MarkdownEditingDemoApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var document = DemoDocument()
 
     var body: some Scene {
@@ -9,6 +10,10 @@ struct MarkdownEditingDemoApp: App {
             ContentView(document: document)
                 .frame(minWidth: 720, minHeight: 480)
                 .frame(idealWidth: 900, idealHeight: 640)
+                .onAppear {
+                    NSApp.setActivationPolicy(.regular)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
         }
         .commands {
             CommandGroup(replacing: .newItem) {

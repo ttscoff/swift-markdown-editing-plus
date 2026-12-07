@@ -26,9 +26,15 @@ final class DemoDocument: ObservableObject {
         - Code fences: type a fence opener then Return
         - **Bold** with ⌘B, _italic_ with ⌘I
         - Links with ⌘K, magic reference with F6, footnote with F7
-        - Tasks: ⌥⌘T, click a checkbox to toggle
+        - Tasks: ⌥⌘T, or click the boxes below to toggle
         - Wiki links: type `[[` then complete a sample title
+        - Reference links: type `][` after a label to complete an id from the definitions below
         - CriticMarkup wrap and cleanup via the text view actions
+
+        - [ ] Click this checkbox
+        - [x] Already checked
+
+        Try completing here: [docs][
 
         ```swift
         print("fence pairing")
@@ -40,6 +46,9 @@ final class DemoDocument: ObservableObject {
         2. After edits
 
         Paste a URL over selected text to make a Markdown link.
+
+        [docs]: https://example.com/docs
+        [api]: https://example.com/api
         """#
     }
 

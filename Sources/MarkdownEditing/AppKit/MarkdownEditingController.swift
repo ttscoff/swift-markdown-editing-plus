@@ -307,33 +307,145 @@ public final class MarkdownEditingController: NSObject {
         return apply(TaskLists.toggleCheckbox(at: characterIndex, in: context))
     }
 
+    /// Partial-word range for AppKit completion, or `NSNotFound` when inactive.
+    public func rangeForUserCompletion() -> NSRange {
+        guard let textView else {
+            return NSRange(location: NSNotFound, length: 0)
+        }
+        let selection = textView.selectedRange()
+        guard selection.length == 0 else {
+            return NSRange(location: NSNotFound, length: 0)
+        }
+        let context = ReferenceLinkCompletion.context(
+            in: textView.string,
+            at: selection.location
+        )
+        switch context.kind {
+        case .usage, .definition:
+            guard enabled(.referenceCompletion) else {
+                return NSRange(location: NSNotFound, length: 0)
+            }
+            return context.range
+        case .wiki:
+            guard enabled(.wikiCompletion) else {
+                return NSRange(location: NSNotFound, length: 0)
+            }
+            return context.range
+        case .none:
+            return NSRange(location: NSNotFound, length: 0)
+        }
+    }
+
     public func completions(forPartialWordRange charRange: NSRange) -> [String]? {
         guard let textView else { return nil }
-        let text = textView.string as NSString
-        guard charRange.location <= text.length else { return nil }
-        let prefix = text.substring(with: charRange)
+        let text = textView.string
+        let ns = text as NSString
+        guard charRange.location != NSNotFound,
+              NSMaxRange(charRange) <= ns.length else {
+            return nil
+        }
+        let query = ns.substring(with: charRange)
+        let caret = NSMaxRange(charRange)
+        let context = ReferenceLinkCompletion.context(in: text, at: caret)
+        guard context.kind != .none, context.range == charRange else {
+            // Fall back: trust AppKit's range if our context matches the query end.
+            let atSelection = ReferenceLinkCompletion.context(
+                in: text,
+                at: textView.selectedRange().location
+            )
+            guard atSelection.kind != .none else { return nil }
+            return candidates(for: atSelection, query: query, in: text)
+        }
+        return candidates(for: context, query: query, in: text)
+    }
 
-        // Wiki [[
-        if enabled(.wikiCompletion), charRange.location >= 2 {
-            let before = text.substring(with: NSRange(location: charRange.location - 2, length: 2))
-            if before == "[[" {
-                return delegate?.markdownEditingWikiTitles(prefix: prefix) ?? []
-            }
+    /// Whether the caret is in a link-completion context that should show a popup.
+    public func shouldOfferLinkCompletion() -> Bool {
+        guard let textView else { return false }
+        let context = ReferenceLinkCompletion.context(
+            in: textView.string,
+            at: textView.selectedRange().location
+        )
+        switch context.kind {
+        case .usage, .definition:
+            return enabled(.referenceCompletion)
+        case .wiki:
+            return enabled(.wikiCompletion)
+        case .none:
+            return false
+        }
+    }
+
+    /// Adjusts the accepted completion word (adds closing `]` / `]]` when needed).
+    public func finalizeCompletionWord(
+        _ word: String,
+        forPartialWordRange charRange: NSRange,
+        isFinal: Bool,
+        movement: Int,
+        isAutocompleting: Bool
+    ) -> String? {
+        guard isFinal, !isAutocompleting, !word.isEmpty, let textView else { return nil }
+        let choose =
+            movement == NSReturnTextMovement
+            || movement == NSTabTextMovement
+            || movement == NSOtherTextMovement
+        guard choose else { return nil }
+
+        let text = textView.string
+        let ns = text as NSString
+        guard charRange.location != NSNotFound, NSMaxRange(charRange) <= ns.length else {
+            return nil
+        }
+        let context = ReferenceLinkCompletion.context(in: text, at: NSMaxRange(charRange))
+        guard context.kind != .none, NSEqualRanges(context.range, charRange) else {
+            return nil
         }
 
-        if enabled(.referenceCompletion) {
-            // Inside [id or definition
-            let line = LineHelpers.line(in: textView.string, containing: charRange.location)
-            if line.content.contains("["),
-               !line.content.contains("[[") {
-                var ids = documentReferenceIDs(in: textView.string, prefix: prefix)
-                if let extra = delegate?.markdownEditingExtraReferenceIDs(prefix: prefix) {
-                    ids.append(contentsOf: extra)
-                }
-                return Array(Set(ids)).sorted()
-            }
+        var end = NSMaxRange(charRange)
+        let selected = textView.selectedRange()
+        if selected.length > 0,
+           selected.location >= charRange.location,
+           selected.location <= end,
+           NSMaxRange(selected) <= ns.length {
+            end = max(end, NSMaxRange(selected))
         }
-        return nil
+
+        switch context.kind {
+        case .usage, .definition:
+            let hasCloser = end < ns.length && Character(UnicodeScalar(ns.character(at: end))!) == "]"
+            return ReferenceLinkCompletion.insertion(for: word, hasClosingBracket: hasCloser)
+        case .wiki:
+            return ReferenceLinkCompletion.wikiInsertion(for: word, in: text, after: charRange)
+        case .none:
+            return nil
+        }
+    }
+
+    private func candidates(
+        for context: LinkCompletionContext,
+        query: String,
+        in text: String
+    ) -> [String] {
+        switch context.kind {
+        case .wiki:
+            let titles = delegate?.markdownEditingWikiTitles(prefix: query) ?? []
+            return ReferenceLinkCompletion.candidates(
+                in: text,
+                kind: .wiki,
+                query: query,
+                wikiTitles: titles
+            )
+        case .usage, .definition:
+            let extra = delegate?.markdownEditingExtraReferenceIDs(prefix: query) ?? []
+            return ReferenceLinkCompletion.candidates(
+                in: text,
+                kind: context.kind,
+                query: query,
+                extraIDs: extra
+            )
+        case .none:
+            return []
+        }
     }
 
     // MARK: - Selection
@@ -429,18 +541,4 @@ public final class MarkdownEditingController: NSObject {
         }
     }
 
-    private func documentReferenceIDs(in text: String, prefix: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: #"^\s*\[([^\]^]+)\]:"#, options: .anchorsMatchLines) else {
-            return []
-        }
-        let ns = text as NSString
-        var ids: [String] = []
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            let id = ns.substring(with: match.range(at: 1))
-            if prefix.isEmpty || id.lowercased().hasPrefix(prefix.lowercased()) {
-                ids.append(id)
-            }
-        }
-        return ids
-    }
 }
