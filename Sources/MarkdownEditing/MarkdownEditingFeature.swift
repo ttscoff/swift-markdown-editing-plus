@@ -1,0 +1,98 @@
+import Foundation
+
+/// Independent Markdown editing behaviors that can be enabled or disabled.
+public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
+    // Typing
+    case characterPairing
+    case bracePairing
+    case highlightWrap
+    case strikethroughWrap
+    case codeFencePairing
+    case listContinuation
+    case emptyItemCleanup
+    case numberedListRenumber
+    case blockquoteContinuation
+    case indentOutdent
+    case softTabs
+    case headerContinuation
+    case tableRowContinuation
+
+    // Clipboard and shortcuts
+    case smartURLPaste
+    case smartListPaste
+    case boldItalic
+    case listMarkerCycle
+    case headingLevel
+    case markdownLink
+    case magicReferenceLink
+    case magicFootnote
+    case moveBlock
+    case semanticSelection
+
+    // nvALT extras
+    case taskLists
+    case checkboxClick
+    case tabMagicLink
+    case referenceCompletion
+    case wikiCompletion
+
+    // Commands
+    case criticMarkup
+    case cleanupLists
+    case cleanupParagraphs
+    case cleanupTables
+    case cleanupSmartTypography
+
+    // Presentation
+    case syntaxHighlighting
+    case showInvisibles
+    case highlightGremlins
+    case lineNumbers
+}
+
+extension MarkdownEditingFeature {
+    /// Built-in defaults when the host has not bound a preference.
+    public var defaultEnabled: Bool {
+        switch self {
+        case .characterPairing,
+             .codeFencePairing,
+             .listContinuation,
+             .emptyItemCleanup,
+             .numberedListRenumber,
+             .blockquoteContinuation,
+             .indentOutdent,
+             .smartURLPaste,
+             .smartListPaste,
+             .boldItalic,
+             .listMarkerCycle,
+             .headingLevel,
+             .markdownLink,
+             .magicReferenceLink,
+             .magicFootnote,
+             .moveBlock,
+             .semanticSelection,
+             .taskLists,
+             .checkboxClick,
+             .tabMagicLink,
+             .referenceCompletion,
+             .criticMarkup,
+             .cleanupLists,
+             .cleanupParagraphs,
+             .cleanupTables,
+             .cleanupSmartTypography,
+             .headerContinuation,
+             .tableRowContinuation:
+            return true
+        case .bracePairing,
+             .highlightWrap,
+             .strikethroughWrap,
+             .softTabs,
+             .wikiCompletion,
+             .syntaxHighlighting,
+             .showInvisibles,
+             .highlightGremlins,
+             .lineNumbers:
+            return false
+        }
+    }
+}
