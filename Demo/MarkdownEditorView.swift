@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MarkdownEditorView: NSViewRepresentable {
     @ObservedObject var document: DemoDocument
+    @ObservedObject private var preferences = DemoPreferences.shared
 
     func makeCoordinator() -> Coordinator {
         Coordinator(document: document)
@@ -28,31 +29,33 @@ struct MarkdownEditorView: NSViewRepresentable {
             height: CGFloat.greatestFiniteMagnitude
         )
         textView.textContainer?.widthTracksTextView = true
-        textView.textContainerInset = NSSize(width: 14, height: 14)
-        textView.font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        textView.textContainerInset = NSSize(width: 18, height: 16)
         textView.allowsUndo = true
-        textView.isRichText = false
+        // Heading size scaling needs multiple fonts in the layout. Keep it
+        // “plain-feeling”: no graphics, no font panel, string still saves as text.
+        textView.isRichText = true
         textView.importsGraphics = false
+        textView.usesFontPanel = false
         textView.usesFindBar = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
         textView.string = document.text
         textView.delegate = context.coordinator
         textView.markdownDelegate = context.coordinator
 
         let config = MarkdownEditingConfiguration()
-        config.enableAllFeatures()
-        config.style.indentMode = .detectFromDocument
-        config.style.tabWidth = 4
-        // Prefer -, overridable by the host (or end-user prefs) without code changes.
-        config.bindUnorderedBullet(key: "MarkdownListMarker", default: .dash)
-        config.bindBoldMarker(key: "MarkdownBoldMarker", default: .asterisk)
-        config.bindItalicMarker(key: "MarkdownItalicMarker", default: .underscore)
+        DemoPreferences.shared.configure(config)
 
         scrollView.documentView = textView
+        // Theme before markdown config so highlight refresh sees the face.
+        DemoPreferences.shared.editorTheme.apply(to: textView, scrollView: scrollView)
+        context.coordinator.appliedTheme = DemoPreferences.shared.editorTheme
         // Configure after the text view is in a scroll view so line numbers can install.
         textView.markdownConfiguration = config
+        textView.markdownController.focusMode = DemoPreferences.shared.focusMode
+        textView.markdownController.typewriterMode = DemoPreferences.shared.typewriterMode
 
         context.coordinator.textView = textView
         DemoDocument.activeEditor = textView
@@ -63,6 +66,29 @@ struct MarkdownEditorView: NSViewRepresentable {
         context.coordinator.document = document
         guard let textView = context.coordinator.textView else { return }
         DemoDocument.activeEditor = textView
+
+        // Style (indent / width) lives on the config struct — re-apply when prefs change.
+        let config = textView.markdownConfiguration
+        let styleBefore = config.style
+        preferences.applyStyle(to: config)
+
+        if textView.markdownController.focusMode != preferences.focusMode {
+            textView.markdownController.focusMode = preferences.focusMode
+        }
+        if textView.markdownController.typewriterMode != preferences.typewriterMode {
+            textView.markdownController.typewriterMode = preferences.typewriterMode
+        }
+
+        let theme = preferences.editorTheme
+        if context.coordinator.appliedTheme != theme {
+            theme.apply(to: textView, scrollView: scrollView)
+            context.coordinator.appliedTheme = theme
+            // Re-assign so syntax highlighting re-bases on the new font.
+            textView.markdownConfiguration = config
+        } else if config.style != styleBefore {
+            textView.markdownConfiguration = config
+        }
+
         if textView.string != document.text {
             let selected = textView.selectedRange()
             textView.string = document.text
@@ -72,7 +98,6 @@ struct MarkdownEditorView: NSViewRepresentable {
                 location: location,
                 length: min(selected.length, max(0, maxLength - location))
             ))
-            textView.markdown.configuration = textView.markdownConfiguration
         }
     }
 
@@ -80,6 +105,7 @@ struct MarkdownEditorView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate, MarkdownEditingDelegate {
         var document: DemoDocument
         weak var textView: MarkdownTextView?
+        var appliedTheme: DemoEditorTheme?
 
         private let wikiTitles = [
             "Getting Started",

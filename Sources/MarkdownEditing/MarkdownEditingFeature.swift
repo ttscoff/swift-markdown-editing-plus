@@ -14,6 +14,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case blockquoteContinuation
     case indentOutdent
     case softTabs
+    /// Tab / Shift-Tab on a list item indents or outdents the item instead of inserting a tab.
+    case tabIndentsListItems
     case headerContinuation
     case tableRowContinuation
 
@@ -61,6 +63,7 @@ extension MarkdownEditingFeature {
              .numberedListRenumber,
              .blockquoteContinuation,
              .indentOutdent,
+             .tabIndentsListItems,
              .smartURLPaste,
              .smartListPaste,
              .boldItalic,

@@ -43,6 +43,12 @@ struct MarkdownEditingDemoApp: App {
             }
 
             MagicLinkCommands()
+            FocusModeCommands()
+            TypewriterModeCommands()
+        }
+
+        Settings {
+            DemoSettingsView()
         }
     }
 }
@@ -69,6 +75,43 @@ private struct MagicLinkCommands: Commands {
                 }
             }
             .keyboardShortcut("f", modifiers: [.command, .control])
+        }
+    }
+}
+
+private struct FocusModeCommands: Commands {
+    @ObservedObject private var preferences = DemoPreferences.shared
+
+    var body: some Commands {
+        CommandMenu("Focus") {
+            ForEach(MarkdownFocusMode.allCases) { mode in
+                Button(mode.label) {
+                    preferences.focusMode = mode
+                }
+                .keyboardShortcut(focusShortcut(mode), modifiers: [.command, .shift])
+            }
+        }
+    }
+
+    private func focusShortcut(_ mode: MarkdownFocusMode) -> KeyEquivalent {
+        switch mode {
+        case .off: return "0"
+        case .sentence: return "1"
+        case .paragraph: return "2"
+        }
+    }
+}
+
+private struct TypewriterModeCommands: Commands {
+    @ObservedObject private var preferences = DemoPreferences.shared
+
+    var body: some Commands {
+        CommandMenu("Typewriter") {
+            ForEach(MarkdownTypewriterMode.allCases) { mode in
+                Button(mode.label) {
+                    preferences.typewriterMode = mode
+                }
+            }
         }
     }
 }

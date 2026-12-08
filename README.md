@@ -17,9 +17,24 @@ A small macOS app with open/save and every feature enabled:
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for how a host themes the text view. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
+
+### Notable shortcuts
+
+| Shortcut | Behavior |
+|----------|----------|
+| ⌘B / ⌘I / ⌘K | Toggle bold / italic / insert link |
+| Tab | Outside lists: insert a tab or soft-tab spaces. On a list item (with `tabIndentsListItems`): indent the item. Soft tabs follow `style.indentMode` / `softTabs`. |
+| ⇧Tab | Outdent the current line / list item |
+| ⌘↩ | Plain newline at end of paragraph (skips list/quote/heading continuation) |
+| ⇧⌘↩ | Blank line above the current paragraph |
+| Return on a list / quote / fence | At end: continue or pair markers. Mid-line: split at the caret (lists/quotes get a new marker). Indented continuation lines keep their indent; blank or whitespace-only lines start the next line at column 0. |
+| F6 or ⌃⌘R | Magic reference link |
+| F7 or ⌃⌘F | Magic footnote |
+| ⇧⌘0 / 1 / 2 | Focus mode: Off / Sentence / Paragraph |
+| Typewriter menu / toolbar | Keep caret line at top (20%), middle, or bottom (20%) |
 
 ## Install
 
@@ -160,13 +175,22 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 | Area | Flags |
 |------|--------|
-| Typing | `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `headerContinuation`, `tableRowContinuation` |
+| Typing | `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `markdownLink`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers` |
 
-Presentation features paint temporary attributes on the layout manager and are off by default.
+### Typing notes
+
+- **`indentOutdent`** — enables Tab / Shift-Tab handling (insert unit, indent, outdent). Off → AppKit’s default tab behavior.
+- **`softTabs`** — when indent mode is tabs or detect-from-document, Tab inserts spaces (`style.tabWidth`) instead of a literal tab.
+- **`tabIndentsListItems`** (default on) — Tab / Shift-Tab anywhere on a list item (or its indented continuation) indents / outdents that line instead of inserting a tab. Turn off if you want literal tabs inside list text.
+- **`listContinuation`** — Return continues list markers; indented body lines under a list keep their indent on Return. Blank or whitespace-only lines do **not** inherit indent (next line starts at column 0). Empty markers (`- `, `> `, `## `) clean up when `emptyItemCleanup` / `headerContinuation` are on.
+
+Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font — this needs `isRichText = true` (plain-text views use a single document font). Set `markdownController.presentationBaseFont` when you change the editor face (see the demo themes) so the caret in an H1 cannot become the document-wide size. `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
+
+Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar.
 
 ## Behavior sources
 

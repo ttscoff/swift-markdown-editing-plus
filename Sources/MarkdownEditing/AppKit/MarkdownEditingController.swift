@@ -16,9 +16,40 @@ public final class MarkdownEditingController: NSObject {
     private var lastSemanticRange: NSRange?
     private var renumberWorkItem: DispatchWorkItem?
     private var defaultsObserver: NSObjectProtocol?
+    private var textDidChangeObserver: NSObjectProtocol?
     private var highlighter: MarkdownSyntaxHighlighter?
     private var invisibles: InvisiblesHighlighter?
+    private var focusHighlighter: FocusModeHighlighter?
     private var lineNumberRuler: LineNumberRulerView?
+    private var typewriterBaseInsets: NSEdgeInsets?
+    private var typewriterBoundsObserver: NSObjectProtocol?
+
+    /// Stable editor face for syntax presentation (heading sizes, plain runs).
+    /// Set this when the host changes the text view’s theme font so caret position
+    /// inside an H1 cannot become the document-wide base size.
+    public var presentationBaseFont: NSFont? {
+        didSet {
+            highlighter?.presentationBaseFont = presentationBaseFont
+            scheduleHighlight()
+        }
+    }
+
+    /// Dims all text outside the current sentence or paragraph.
+    public var focusMode: MarkdownFocusMode = .off {
+        didSet {
+            guard oldValue != focusMode else { return }
+            scheduleHighlight()
+        }
+    }
+
+    /// Keeps the caret line at the top (~20%), middle, or bottom (~20%) of the viewport.
+    public var typewriterMode: MarkdownTypewriterMode = .off {
+        didSet {
+            guard oldValue != typewriterMode else { return }
+            installTypewriterBoundsObserverIfNeeded()
+            applyTypewriterScrolling()
+        }
+    }
 
     public init(configuration: MarkdownEditingConfiguration = .init()) {
         self.configuration = configuration
@@ -38,12 +69,36 @@ public final class MarkdownEditingController: NSObject {
         if let defaultsObserver {
             NotificationCenter.default.removeObserver(defaultsObserver)
         }
+        if let textDidChangeObserver {
+            NotificationCenter.default.removeObserver(textDidChangeObserver)
+        }
+        if let typewriterBoundsObserver {
+            NotificationCenter.default.removeObserver(typewriterBoundsObserver)
+        }
     }
 
     public func attach(to textView: NSTextView) {
+        if let textDidChangeObserver {
+            NotificationCenter.default.removeObserver(textDidChangeObserver)
+            self.textDidChangeObserver = nil
+        }
         self.textView = textView
         textView.allowsUndo = true
+        // Plain typing (super.insertText) never goes through apply() — refresh
+        // presentation on every document change so new headings/emphasis keep up.
+        textDidChangeObserver = NotificationCenter.default.addObserver(
+            forName: NSText.didChangeNotification,
+            object: textView,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.scheduleHighlight()
+                self?.applyTypewriterScrolling()
+            }
+        }
         scheduleHighlight()
+        installTypewriterBoundsObserverIfNeeded()
+        applyTypewriterScrolling()
     }
 
     // MARK: - Context
@@ -116,7 +171,11 @@ public final class MarkdownEditingController: NSObject {
     /// Host apps shouldn't need to wire this for library-driven jumps.
     private func revealSelection(_ range: NSRange, in textView: NSTextView) {
         textView.setSelectedRange(range)
-        textView.scrollRangeToVisible(range)
+        if typewriterMode != .off {
+            applyTypewriterScrolling()
+        } else {
+            textView.scrollRangeToVisible(range)
+        }
     }
 
     // MARK: - Handlers
@@ -171,7 +230,13 @@ public final class MarkdownEditingController: NSObject {
         }
 
         guard enabled(.indentOutdent) else { return false }
-        return apply(IndentBehavior.indent(in: context, outdent: backtab))
+        return apply(
+            IndentBehavior.tabEdit(
+                in: context,
+                outdent: backtab,
+                listItemTabIndent: enabled(.tabIndentsListItems)
+            )
+        )
     }
 
     public func handlePaste(clipboard: String, isURL: Bool = false) -> Bool {
@@ -278,6 +343,14 @@ public final class MarkdownEditingController: NSObject {
         let key = event.charactersIgnoringModifiers ?? ""
 
         if flags.contains(.command), !flags.contains(.option), !flags.contains(.control) {
+            // TextMate ⌘↩ / ⇧⌘↩ — plain newline at paragraph end / blank line above.
+            if isReturnKey(event) {
+                guard let context = context() else { return false }
+                if flags.contains(.shift) {
+                    return apply(NewlineBehavior.commandShiftReturn(in: context))
+                }
+                return apply(NewlineBehavior.commandReturn(in: context))
+            }
             switch key.lowercased() {
             case "b":
                 return handleCommand(#selector(MarkdownTextView.markdownToggleBold(_:)))
@@ -345,6 +418,14 @@ public final class MarkdownEditingController: NSObject {
 
     private func isFunctionKey(_ event: NSEvent, _ key: NSEvent.SpecialKey) -> Bool {
         event.specialKey == key
+    }
+
+    /// Return / Enter, including keypad Enter (`keyCode` 76).
+    private func isReturnKey(_ event: NSEvent) -> Bool {
+        if event.keyCode == 36 || event.keyCode == 76 { return true }
+        if event.specialKey == .carriageReturn || event.specialKey == .enter { return true }
+        let key = event.charactersIgnoringModifiers ?? ""
+        return key == "\r" || key == "\n"
     }
 
     public func handleMouseDown(at characterIndex: Int) -> Bool {
@@ -504,6 +585,58 @@ public final class MarkdownEditingController: NSObject {
             return
         }
         resetSemanticSelection()
+        if focusMode != .off {
+            scheduleHighlight()
+        }
+        if typewriterMode != .off {
+            applyTypewriterScrolling()
+        }
+    }
+
+    private func installTypewriterBoundsObserverIfNeeded() {
+        guard typewriterMode != .off,
+              let scrollView = textView?.enclosingScrollView else { return }
+        if typewriterBoundsObserver != nil { return }
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        typewriterBoundsObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                // Recompute padding when the viewport is resized; avoid feedback
+                // loops by only adjusting insets when height-driven padding drifts.
+                self?.applyTypewriterScrolling(scrollCaret: false)
+            }
+        }
+    }
+
+    private func applyTypewriterScrolling(scrollCaret: Bool = true) {
+        guard let textView else { return }
+        guard let scrollView = textView.enclosingScrollView else { return }
+
+        if typewriterMode == .off {
+            if let base = typewriterBaseInsets {
+                scrollView.contentInsets = base
+                typewriterBaseInsets = nil
+            }
+            return
+        }
+
+        if typewriterBaseInsets == nil {
+            typewriterBaseInsets = scrollView.contentInsets
+        }
+        let base = typewriterBaseInsets ?? .init()
+        scrollView.automaticallyAdjustsContentInsets = false
+        let visibleHeight = scrollView.contentView.bounds.height
+        scrollView.contentInsets = TypewriterScrolling.contentInsets(
+            for: typewriterMode,
+            visibleHeight: visibleHeight,
+            base: base
+        )
+        if scrollCaret, let fraction = typewriterMode.viewportFraction {
+            TypewriterScrolling.scrollCaretLine(in: textView, fraction: fraction)
+        }
     }
 
     private func resetSemanticSelection() {
@@ -585,18 +718,25 @@ public final class MarkdownEditingController: NSObject {
 
     private func scheduleHighlight() {
         guard let textView else { return }
-        if enabled(.syntaxHighlighting)
-            || enabled(.showInvisibles)
-            || enabled(.highlightGremlins) {
+        let wantsSyntax = enabled(.syntaxHighlighting)
+        let wantsInvisibles = enabled(.showInvisibles) || enabled(.highlightGremlins)
+        let wantsFocus = focusMode != .off
+
+        if wantsSyntax || wantsInvisibles || wantsFocus {
             if highlighter == nil {
                 highlighter = MarkdownSyntaxHighlighter()
             }
+            highlighter?.presentationBaseFont = presentationBaseFont ?? textView.font
             if invisibles == nil {
                 invisibles = InvisiblesHighlighter()
             }
+            if focusHighlighter == nil {
+                focusHighlighter = FocusModeHighlighter()
+            }
+            // Syntax first (owns temporary foreground colors), then focus dims the rest.
             highlighter?.refresh(
                 in: textView,
-                enabled: enabled(.syntaxHighlighting),
+                enabled: wantsSyntax,
                 limit: configuration.resolvedStyle().syntaxHighlightCharacterLimit
             )
             invisibles?.refresh(
@@ -604,9 +744,16 @@ public final class MarkdownEditingController: NSObject {
                 showInvisibles: enabled(.showInvisibles),
                 highlightGremlins: enabled(.highlightGremlins)
             )
+            focusHighlighter?.refresh(in: textView, mode: focusMode)
         } else {
             highlighter?.clear(in: textView)
             invisibles?.clear(in: textView)
+            focusHighlighter?.clear(in: textView)
+            // Focus may have left dimmed .foregroundColor when syntax was off.
+            if let layoutManager = textView.layoutManager {
+                let full = NSRange(location: 0, length: (textView.string as NSString).length)
+                layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+            }
         }
 
         if enabled(.lineNumbers) {

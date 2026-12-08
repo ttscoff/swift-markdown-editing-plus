@@ -1,11 +1,10 @@
 import AppKit
 
-/// Draws invisible characters and marks gremlins with temporary attributes.
+/// Draws invisible characters and marks dangerous gremlins with temporary attributes.
 @MainActor
 public final class InvisiblesHighlighter {
     public var invisibleColor: NSColor = NSColor.secondaryLabelColor.withAlphaComponent(0.45)
-    public var gremlinBackground: NSColor = NSColor.systemRed.withAlphaComponent(0.18)
-    public var badGremlinBackground: NSColor = NSColor.systemRed.withAlphaComponent(0.45)
+    public var gremlinBackground: NSColor = NSColor.systemRed.withAlphaComponent(0.35)
 
     private static let invisibleKey = NSAttributedString.Key("MarkdownEditing.Invisible")
 
@@ -62,15 +61,9 @@ public final class InvisiblesHighlighter {
 
         if highlightGremlins {
             for i in 0..<ns.length {
-                let scalar = UnicodeScalar(ns.character(at: i))!
-                let ch = Character(scalar)
-                if isBadInvisible(scalar) {
-                    layoutManager.addTemporaryAttribute(
-                        .backgroundColor,
-                        value: badGremlinBackground,
-                        forCharacterRange: NSRange(location: i, length: 1)
-                    )
-                } else if !scalar.isASCII, ch != "\t", ch != "\n", ch != "\r" {
+                // UTF-16 unit is enough for the BMP gremlins we care about.
+                guard let scalar = UnicodeScalar(ns.character(at: i)) else { continue }
+                if MarkdownGremlins.isGremlin(scalar) {
                     layoutManager.addTemporaryAttribute(
                         .backgroundColor,
                         value: gremlinBackground,
@@ -80,10 +73,31 @@ public final class InvisiblesHighlighter {
             }
         }
     }
+}
 
-    private func isBadInvisible(_ scalar: UnicodeScalar) -> Bool {
+/// Invisible / deceptive Unicode that should be called out in Markdown source.
+public enum MarkdownGremlins {
+    /// Zero-width, bidi controls, NBSP, soft hyphen, line/paragraph separators, BOM.
+    public static func isGremlin(_ scalar: UnicodeScalar) -> Bool {
         switch scalar.value {
-        case 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x00AD:
+        // Latin-1 invisibles that look like normal spaces/hyphens
+        case 0x00A0, // NO-BREAK SPACE
+             0x00AD: // SOFT HYPHEN
+            return true
+        // Zero-width and word-joiners
+        case 0x200B, // ZERO WIDTH SPACE
+             0x200C, // ZERO WIDTH NON-JOINER
+             0x200D, // ZERO WIDTH JOINER
+             0x2060, // WORD JOINER
+             0xFEFF: // BOM / ZERO WIDTH NO-BREAK SPACE
+            return true
+        // Direction marks and bidi controls (can reorder text invisibly)
+        case 0x200E, 0x200F, // LTR / RTL mark
+             0x202A, 0x202B, 0x202C, 0x202D, 0x202E, // embedding / override
+             0x2066, 0x2067, 0x2068, 0x2069: // isolates
+            return true
+        // Line / paragraph separators (not plain \n / \r)
+        case 0x2028, 0x2029:
             return true
         default:
             return false

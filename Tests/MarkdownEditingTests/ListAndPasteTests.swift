@@ -62,6 +62,20 @@ final class ListAndPasteTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "https://example.com")
     }
 
+    func testURLPasteInsideParenthesesIsBare() {
+        let text = "[label]()"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 8, length: 0))
+        let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
+        XCTAssertEqual(edit?.replacement, "https://example.com")
+    }
+
+    func testURLPasteInsideParenthesesWithExistingContentIsBare() {
+        let text = "see ( )"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 5, length: 0))
+        let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
+        XCTAssertEqual(edit?.replacement, "https://example.com")
+    }
+
     func testEmphasisToggle() {
         let ctx = EditingContext(text: "word", selectedRange: NSRange(location: 0, length: 4))
         let edit = EmphasisBehavior.toggleBold(in: ctx)
@@ -118,5 +132,102 @@ final class ListAndPasteTests: XCTestCase {
         )
         let edit = IndentBehavior.indent(in: ctx, outdent: false)
         XCTAssertEqual(edit?.replacement.trimmingCharacters(in: .newlines), "  line")
+        XCTAssertEqual(edit?.selectedRange.location, 2)
+    }
+
+    func testInsertUnitOnBlankLine() {
+        let ctx = EditingContext(
+            text: "a\n\nb",
+            selectedRange: NSRange(location: 2, length: 0),
+            style: MarkdownEditingStyle(indentMode: .tabs)
+        )
+        let edit = IndentBehavior.insertUnit(in: ctx)
+        XCTAssertEqual(edit.replacement, "\t")
+        XCTAssertEqual(edit.range, NSRange(location: 2, length: 0))
+        XCTAssertEqual(edit.selectedRange.location, 3)
+    }
+
+    func testInsertUnitEmptyDocument() {
+        let ctx = EditingContext(
+            text: "",
+            selectedRange: NSRange(location: 0, length: 0),
+            style: MarkdownEditingStyle(indentMode: .spaces(4))
+        )
+        let edit = IndentBehavior.insertUnit(in: ctx)
+        XCTAssertEqual(edit.replacement, "    ")
+        XCTAssertEqual(edit.selectedRange.location, 4)
+    }
+
+    func testInsertUnitBeginningOfLine() {
+        let ctx = EditingContext(
+            text: "hello",
+            selectedRange: NSRange(location: 0, length: 0),
+            style: MarkdownEditingStyle(indentMode: .tabs)
+        )
+        let edit = IndentBehavior.insertUnit(in: ctx)
+        XCTAssertEqual(edit.replacement, "\t")
+        XCTAssertEqual(edit.range.location, 0)
+        XCTAssertEqual(edit.selectedRange.location, 1)
+    }
+
+    func testTabInListItemIndentsRatherThanInserts() {
+        let text = "- hello world"
+        // Caret in the middle of the item text
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: 8, length: 0),
+            style: MarkdownEditingStyle(indentMode: .spaces(2))
+        )
+        let edit = IndentBehavior.tabEdit(in: ctx, outdent: false)
+        XCTAssertEqual(edit?.replacement, "  - hello world")
+        XCTAssertTrue(IndentBehavior.isInListItem(ctx))
+    }
+
+    func testShiftTabInListItemOutdents() {
+        let text = "  - hello"
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: 6, length: 0),
+            style: MarkdownEditingStyle(indentMode: .spaces(2))
+        )
+        let edit = IndentBehavior.tabEdit(in: ctx, outdent: true)
+        XCTAssertEqual(edit?.replacement, "- hello")
+    }
+
+    func testTabOutsideListStillInsertsUnit() {
+        let text = "paragraph"
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: 0, length: 0),
+            style: MarkdownEditingStyle(indentMode: .tabs)
+        )
+        let edit = IndentBehavior.tabEdit(in: ctx, outdent: false)
+        XCTAssertEqual(edit?.replacement, "\t")
+        XCTAssertEqual(edit?.range.length, 0)
+    }
+
+    func testTabOnListContinuationIndents() {
+        let text = "- item\n  continued"
+        let loc = (text as NSString).range(of: "continued").location
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: loc, length: 0),
+            style: MarkdownEditingStyle(indentMode: .spaces(2))
+        )
+        XCTAssertTrue(IndentBehavior.isInListItem(ctx))
+        let edit = IndentBehavior.tabEdit(in: ctx, outdent: false)
+        XCTAssertEqual(edit?.replacement, "    continued")
+    }
+
+    func testTabInListItemInsertsWhenFlagOff() {
+        let text = "- hello world"
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: 8, length: 0),
+            style: MarkdownEditingStyle(indentMode: .tabs)
+        )
+        let edit = IndentBehavior.tabEdit(in: ctx, outdent: false, listItemTabIndent: false)
+        XCTAssertEqual(edit?.replacement, "\t")
+        XCTAssertEqual(edit?.range, NSRange(location: 8, length: 0))
     }
 }

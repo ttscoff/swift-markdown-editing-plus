@@ -55,4 +55,109 @@ final class NewlineBehaviorTests: XCTestCase {
         let edit = NewlineBehavior.edit(in: ctx, options: .init())
         XCTAssertEqual(edit?.replacement, "\n- [ ] ")
     }
+
+    func testReturnAtStartOfHeadingDoesNotJumpToEnd() {
+        let text = "# Title"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        // Default newline at the caret — do not rewrite to end-of-line.
+        XCTAssertNil(edit)
+    }
+
+    func testReturnAtEndOfHeadingBreaksOut() {
+        let text = "# Title"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        // nil is fine (default newline); if handled, must insert at end, not move content.
+        if let edit {
+            XCTAssertEqual(edit.replacement, "\n")
+            XCTAssertEqual(edit.range.location, text.utf16.count)
+        }
+    }
+
+    func testEmptyHeadingCleanup() {
+        let text = "## "
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 3, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "\n")
+        XCTAssertEqual(edit?.range.location, 0)
+    }
+
+    func testCommandReturnInsertsAtEndOfParagraph() {
+        let text = "- item still here\nnext"
+        // Caret in the middle of the list line — ⌘↩ goes to end of paragraph, plain newline.
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 4, length: 0))
+        let edit = NewlineBehavior.commandReturn(in: ctx)
+        XCTAssertEqual(edit.replacement, "\n")
+        XCTAssertEqual(edit.range.location, 17) // after "here", before "\nnext"
+        XCTAssertEqual(edit.selectedRange.location, 18)
+    }
+
+    func testCommandShiftReturnInsertsBlankLineAbove() {
+        let text = "above\n# Title"
+        let titleStart = (text as NSString).range(of: "#").location
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: titleStart + 2, length: 0))
+        let edit = NewlineBehavior.commandShiftReturn(in: ctx)
+        XCTAssertEqual(edit.replacement, "\n")
+        XCTAssertEqual(edit.range.location, titleStart - 1) // on the separator before the heading
+        XCTAssertEqual(edit.selectedRange.location, titleStart)
+    }
+
+    func testReturnMidListItemSplitsAtCaret() {
+        let text = "- hello world"
+        // Caret between "hello" and " world"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 7, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.range.location, 7)
+        XCTAssertEqual(edit?.replacement, "\n-  world")
+        XCTAssertEqual(edit?.selectedRange.location, 10) // after "\n- "
+    }
+
+    func testReturnAtStartOfListItemDoesNotJumpToEnd() {
+        let text = "- item"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertNil(edit)
+    }
+
+    func testReturnMidBlockquoteSplitsAtCaret() {
+        let text = "> hello world"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 7, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.range.location, 7)
+        XCTAssertEqual(edit?.replacement, "\n>  world")
+    }
+
+    func testReturnOnIndentedListContinuationKeepsIndent() {
+        let text = "- item\n  continued"
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "\n  ")
+    }
+
+    func testReturnMidIndentedListContinuationSplitsWithIndent() {
+        let text = "- item\n  hello world"
+        let world = (text as NSString).range(of: " world")
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: world.location, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "\n   world")
+    }
+
+    func testReturnOnBlankLineDoesNotInheritIndent() {
+        let text = "- item\n"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: text.utf16.count, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        // Blank line → default newline at column 0 (no stacked / inherited indent).
+        XCTAssertNil(edit)
+    }
+
+    func testReturnOnWhitespaceOnlyLineDoesNotContinueIndent() {
+        let text = "- item\n  "
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        // Indent-only line → break out; next line starts at column 0.
+        XCTAssertNil(edit)
+    }
 }

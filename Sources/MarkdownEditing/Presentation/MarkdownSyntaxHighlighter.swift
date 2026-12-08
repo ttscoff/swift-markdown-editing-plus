@@ -1,6 +1,146 @@
 import AppKit
 
-/// Applies temporary Markdown syntax attributes via the layout manager.
+/// Pure Markdown highlight ranges — safe to call from tests without the main actor.
+public enum MarkdownSyntaxSpans {
+    public enum Kind: Sendable, Equatable {
+        case heading(level: Int)
+        case quote
+        case list
+        case code
+        /// Color for the full emphasis marker span (`**…**`, `_…_`, etc.).
+        case emphasis
+        /// Inner bold content.
+        case bold
+        /// Inner italic content.
+        case italic
+        case link
+        case fence
+    }
+
+    public struct Span: Equatable, Sendable {
+        public var range: NSRange
+        public var kind: Kind
+    }
+
+    /// Returns highlight spans for `text`. Inline code never crosses newlines;
+    /// fenced blocks use matched open/close markers.
+    public static func spans(in text: String) -> [Span] {
+        let ns = text as NSString
+        guard ns.length > 0 else { return [] }
+
+        var result: [Span] = []
+        let fenceRanges = matchedFenceRanges(in: text)
+
+        func inFenceBody(_ range: NSRange) -> Bool {
+            fenceRanges.body.contains { NSIntersectionRange($0, range).length > 0 }
+        }
+
+        func append(pattern: String, kind: Kind, options: NSRegularExpression.Options = []) {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return }
+            for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                if inFenceBody(match.range) { continue }
+                result.append(Span(range: match.range, kind: kind))
+            }
+        }
+
+        func appendEmphasis(pattern: String, trait: Kind) {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
+            for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                if inFenceBody(match.range) { continue }
+                result.append(Span(range: match.range, kind: .emphasis))
+                for i in 1..<match.numberOfRanges {
+                    let inner = match.range(at: i)
+                    if inner.location != NSNotFound, inner.length > 0 {
+                        result.append(Span(range: inner, kind: trait))
+                        break
+                    }
+                }
+            }
+        }
+
+        // Headings: capture level from the leading hashes.
+        if let headingRegex = try? NSRegularExpression(
+            pattern: #"^(#{1,6})[ \t]+.*$"#,
+            options: .anchorsMatchLines
+        ) {
+            for match in headingRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                if inFenceBody(match.range) { continue }
+                let levelRange = match.range(at: 1)
+                let level = levelRange.location != NSNotFound ? levelRange.length : 1
+                result.append(Span(range: match.range, kind: .heading(level: min(6, max(1, level)))))
+            }
+        }
+
+        append(pattern: #"^>[ \t]?.*$"#, kind: .quote, options: .anchorsMatchLines)
+        append(pattern: #"^[ \t]*([-*+]|\d+[.)])[ \t]+"#, kind: .list, options: .anchorsMatchLines)
+
+        // Inline code: single line only — never let a stray ` paint the rest of the doc.
+        append(pattern: #"`[^`\n]+`"#, kind: .code)
+
+        // Bold before italic so ** is not eaten as two italic runs.
+        appendEmphasis(pattern: #"\*\*([^*\n]+?)\*\*|__([^_\n]+?)__"#, trait: .bold)
+        appendEmphasis(
+            pattern: #"(?<!\*)\*([^*\s\n][^*\n]*)\*(?!\*)|(?<!_)_([^_\s\n][^_\n]*)_(?!_)"#,
+            trait: .italic
+        )
+
+        // Links must be closed on the same line.
+        append(pattern: #"\[[^\]\n]+\]\([^\)\n]+\)"#, kind: .link)
+        append(pattern: #"\[[^\]\n]+\]\[[^\]\n]*\]"#, kind: .link)
+
+        for range in fenceRanges.lines {
+            result.append(Span(range: range, kind: .fence))
+        }
+        for range in fenceRanges.body {
+            result.append(Span(range: range, kind: .code))
+        }
+
+        return result
+    }
+
+    private struct FenceRanges {
+        var lines: [NSRange]
+        var body: [NSRange]
+    }
+
+    private static func matchedFenceRanges(in text: String) -> FenceRanges {
+        let ns = text as NSString
+        var lines: [NSRange] = []
+        var body: [NSRange] = []
+        var pos = 0
+        var openMarker: String?
+
+        while pos < ns.length {
+            let info = LineHelpers.line(in: text, containing: pos)
+            if let fence = LineHelpers.isFenceLine(info.content) {
+                let marker = String(fence.marker.prefix(1))
+                if openMarker == nil {
+                    openMarker = marker
+                    lines.append(info.contentRange)
+                } else if fence.marker.hasPrefix(openMarker!) {
+                    lines.append(info.contentRange)
+                    openMarker = nil
+                } else {
+                    body.append(info.contentRange)
+                }
+            } else if openMarker != nil {
+                body.append(info.contentRange)
+            }
+            let next = NSMaxRange(info.range)
+            if next <= pos { break }
+            pos = next
+        }
+        return FenceRanges(lines: lines, body: body)
+    }
+}
+
+/// Applies Markdown syntax colors and light emphasis styling.
+///
+/// Colors / faux-bold / italic use layout-manager temporary attributes. Heading
+/// **sizes** need real fonts (temporary `.font` does not affect layout). Those
+/// size runs are written into text storage with undo disabled, always re-based
+/// from `presentationBaseFont` so a plain-text NSTextView does not adopt H1 as
+/// the document face when the caret sits in a heading.
 @MainActor
 public final class MarkdownSyntaxHighlighter {
     public struct Colors: Sendable {
@@ -43,10 +183,18 @@ public final class MarkdownSyntaxHighlighter {
 
     public var colors: Colors = .default
 
+    /// Host theme face. When set, heading scales and plain runs use this instead
+    /// of `textView.font` (which tracks the caret and may already be an H1 size).
+    public var presentationBaseFont: NSFont?
+
+    /// When true (default), ATX headings use a larger face than the base font.
+    public var scaleHeadingFonts: Bool = true
+
     public func clear(in textView: NSTextView) {
         guard let layoutManager = textView.layoutManager else { return }
         let full = NSRange(location: 0, length: (textView.string as NSString).length)
-        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+        removeTemporaryStyle(from: layoutManager, range: full)
+        restorePlainFont(in: textView, fullRange: full)
     }
 
     public func refresh(in textView: NSTextView, enabled: Bool, limit: Int) {
@@ -57,58 +205,137 @@ public final class MarkdownSyntaxHighlighter {
         let text = textView.string
         let ns = text as NSString
         let full = NSRange(location: 0, length: ns.length)
-        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+        removeTemporaryStyle(from: layoutManager, range: full)
+        restorePlainFont(in: textView, fullRange: full)
         guard ns.length > 0, ns.length <= limit else { return }
 
-        apply(pattern: #"^#{1,6}\s.*$"#, color: colors.heading, options: .anchorsMatchLines, in: text, layoutManager: layoutManager)
-        apply(pattern: #"^>\s?.*$"#, color: colors.quote, options: .anchorsMatchLines, in: text, layoutManager: layoutManager)
-        apply(pattern: #"^\s*([-*+]|\d+[.)])\s+"#, color: colors.list, options: .anchorsMatchLines, in: text, layoutManager: layoutManager)
-        apply(pattern: #"`[^`]+`"#, color: colors.code, options: [], in: text, layoutManager: layoutManager)
-        apply(pattern: #"\*\*[^*\n]+\*\*|__[^_\n]+__"#, color: colors.emphasis, options: [], in: text, layoutManager: layoutManager)
-        apply(pattern: #"\*[^*\n]+\*|_[^_\n]+_"#, color: colors.emphasis, options: [], in: text, layoutManager: layoutManager)
-        apply(pattern: #"\[([^\]]+)\]\(([^)]+)\)|\[([^\]]+)\]\[([^\]]*)\]"#, color: colors.link, options: [], in: text, layoutManager: layoutManager)
-        apply(pattern: #"^(`{3,}|~{3,}).*$"#, color: colors.fence, options: .anchorsMatchLines, in: text, layoutManager: layoutManager)
+        let spans = MarkdownSyntaxSpans.spans(in: text)
+        let base = resolvedBaseFont(for: textView)
 
-        // Fenced blocks body
-        var inFence = false
-        var pos = 0
-        while pos < ns.length {
-            let line = LineHelpers.line(in: text, containing: pos)
-            if LineHelpers.isFenceLine(line.content) != nil {
-                inFence.toggle()
+        for span in spans {
+            if let color = color(for: span.kind) {
                 layoutManager.addTemporaryAttribute(
                     .foregroundColor,
-                    value: colors.fence,
-                    forCharacterRange: line.contentRange
-                )
-            } else if inFence {
-                layoutManager.addTemporaryAttribute(
-                    .foregroundColor,
-                    value: colors.code,
-                    forCharacterRange: line.contentRange
+                    value: color,
+                    forCharacterRange: span.range
                 )
             }
-            let next = NSMaxRange(line.range)
-            if next <= pos { break }
-            pos = next
+            switch span.kind {
+            case .bold, .heading:
+                layoutManager.addTemporaryAttribute(
+                    .strokeWidth,
+                    value: -3.5,
+                    forCharacterRange: span.range
+                )
+            case .italic:
+                layoutManager.addTemporaryAttribute(
+                    .obliqueness,
+                    value: 0.18,
+                    forCharacterRange: span.range
+                )
+            default:
+                break
+            }
+        }
+
+        if scaleHeadingFonts {
+            // Plain-text NSTextViews use one document font and ignore size runs.
+            if !textView.isRichText {
+                textView.isRichText = true
+                textView.importsGraphics = false
+                textView.usesFontPanel = false
+            }
+            applyHeadingSizes(in: textView, fullRange: full, base: base, spans: spans)
         }
     }
 
-    private func apply(
-        pattern: String,
-        color: NSColor,
-        options: NSRegularExpression.Options,
-        in text: String,
-        layoutManager: NSLayoutManager
-    ) {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return }
-        let ns = text as NSString
-        for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            layoutManager.addTemporaryAttribute(
-                .foregroundColor,
-                value: color,
-                forCharacterRange: match.range
-            )
+    private func color(for kind: MarkdownSyntaxSpans.Kind) -> NSColor? {
+        switch kind {
+        case .heading: return colors.heading
+        case .quote: return colors.quote
+        case .list: return colors.list
+        case .code: return colors.code
+        case .emphasis, .bold, .italic: return colors.emphasis
+        case .link: return colors.link
+        case .fence: return colors.fence
         }
+    }
+
+    private func removeTemporaryStyle(from layoutManager: NSLayoutManager, range: NSRange) {
+        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
+        layoutManager.removeTemporaryAttribute(.obliqueness, forCharacterRange: range)
+        layoutManager.removeTemporaryAttribute(.strokeWidth, forCharacterRange: range)
+    }
+
+    private func restorePlainFont(in textView: NSTextView, fullRange: NSRange) {
+        guard fullRange.length > 0, let storage = textView.textStorage else { return }
+        let plain = resolvedBaseFont(for: textView)
+        let undo = textView.undoManager
+        undo?.disableUndoRegistration()
+        storage.beginEditing()
+        storage.addAttribute(.font, value: plain, range: fullRange)
+        storage.removeAttribute(.obliqueness, range: fullRange)
+        storage.removeAttribute(.strokeWidth, range: fullRange)
+        storage.endEditing()
+        undo?.enableUndoRegistration()
+        var typing = textView.typingAttributes
+        typing[.font] = plain
+        textView.typingAttributes = typing
+        textView.font = plain
+    }
+
+    private func applyHeadingSizes(
+        in textView: NSTextView,
+        fullRange: NSRange,
+        base: NSFont,
+        spans: [MarkdownSyntaxSpans.Span]
+    ) {
+        guard fullRange.length > 0, let storage = textView.textStorage else { return }
+        let undo = textView.undoManager
+        undo?.disableUndoRegistration()
+        storage.beginEditing()
+        for span in spans {
+            guard case .heading(let level) = span.kind else { continue }
+            let size = base.pointSize * Self.headingScale(level)
+            let sized = NSFontManager.shared.convert(base, toSize: size)
+            storage.addAttribute(.font, value: sized, range: span.range)
+        }
+        storage.endEditing()
+        undo?.enableUndoRegistration()
+
+        if let layoutManager = textView.layoutManager {
+            layoutManager.invalidateLayout(forCharacterRange: fullRange, actualCharacterRange: nil)
+            layoutManager.invalidateDisplay(forCharacterRange: fullRange)
+        }
+
+        // Keep typing face on the theme base. Do NOT assign `textView.font` here —
+        // even with isRichText == true, that resets every run to the base size
+        // (verified on macOS: storage heading sizes are wiped).
+        var typing = textView.typingAttributes
+        typing[.font] = base
+        textView.typingAttributes = typing
+    }
+
+    /// Relative sizes for ATX levels 1…6.
+    private static func headingScale(_ level: Int) -> CGFloat {
+        switch level {
+        case 1: return 1.75
+        case 2: return 1.45
+        case 3: return 1.28
+        case 4: return 1.15
+        case 5: return 1.08
+        default: return 1.04
+        }
+    }
+
+    private func resolvedBaseFont(for textView: NSTextView) -> NSFont {
+        let fallback = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        let source = presentationBaseFont ?? textView.font ?? fallback
+        let manager = NSFontManager.shared
+        var plain = manager.convert(source, toNotHaveTrait: [.boldFontMask, .italicFontMask])
+        if plain.fontDescriptor.symbolicTraits.contains(.bold) {
+            plain = NSFont(descriptor: source.fontDescriptor, size: source.pointSize) ?? fallback
+        }
+        return plain
     }
 }

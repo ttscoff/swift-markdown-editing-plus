@@ -36,6 +36,11 @@ final class DemoDocument: ObservableObject {
         - Character pairing: type `(` or `[` or `*`
         - Lists: type `- item` then Return
         - Code fences: type a fence opener then Return
+        - ⌘↩ inserts a plain newline at the end of the paragraph (no list continuation);
+          ⇧⌘↩ inserts a blank line above the current paragraph
+        - Settings (⌘,) toggles features, markers, and editor themes (Paper / Mono / Modern)
+        - Focus mode (toolbar or Focus menu / ⇧⌘0–2): dim all but the current sentence or paragraph
+        - Typewriter (toolbar or Typewriter menu): lock the caret line to top / middle / bottom
         - **Bold** with ⌘B, _italic_ with ⌘I
         - Links with ⌘K; put the caret in a word and press F6 (or ⌃⌘R) for a reference link —
           the caret jumps to a new `[n]: ` definition at the bottom so you can paste the URL.

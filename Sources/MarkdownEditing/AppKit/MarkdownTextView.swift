@@ -178,6 +178,15 @@ open class MarkdownTextView: NSTextView {
         if markdownController.handleKeyDown(event) {
             return
         }
+        // Consume Tab / Shift-Tab here so SwiftUI focus navigation cannot steal them.
+        if event.keyCode == 48, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift).isEmpty {
+            if event.modifierFlags.contains(.shift) {
+                insertBacktab(nil)
+            } else {
+                insertTab(nil)
+            }
+            return
+        }
         super.keyDown(with: event)
     }
 

@@ -1,6 +1,68 @@
 import Foundation
 
 public enum IndentBehavior {
+    /// Insert one indent unit (tab or soft-tab spaces) at the caret.
+    public static func insertUnit(in context: EditingContext) -> TextEdit {
+        let unit = resolvedIndentUnit(in: context)
+        let loc = min(max(0, context.selectedRange.location), context.utf16Length)
+        return TextEdit.insert(unit, at: loc, cursorOffset: (unit as NSString).length)
+    }
+
+    /// Tab / Shift-Tab edit.
+    /// - Selection: indent / outdent selected lines.
+    /// - List item + `listItemTabIndent`: indent / outdent that item (no literal tab).
+    /// - Shift-Tab elsewhere: outdent the current line.
+    /// - Otherwise: insert a tab / soft-tab at the caret.
+    public static func tabEdit(
+        in context: EditingContext,
+        outdent: Bool,
+        listItemTabIndent: Bool = true
+    ) -> TextEdit? {
+        if context.hasSelection {
+            return indent(in: context, outdent: outdent)
+        }
+        if listItemTabIndent, isInListItem(context) {
+            return indent(in: context, outdent: outdent)
+        }
+        if outdent {
+            return indent(in: context, outdent: true)
+        }
+        return insertUnit(in: context)
+    }
+
+    /// True when the caret (or selection start) sits on a list-marker line,
+    /// or on an indented continuation that still belongs to a list item.
+    public static func isInListItem(_ context: EditingContext) -> Bool {
+        let line = LineHelpers.line(in: context.text, containing: context.selectedRange.location)
+        if LineHelpers.listMatch(in: line.content) != nil {
+            return true
+        }
+        // Indented body under a list item (no marker on this line).
+        guard !line.indent.isEmpty,
+              LineHelpers.blockquotePrefix(of: line.content) == nil else {
+            return false
+        }
+        var pos = line.range.location - 1
+        while pos >= 0 {
+            let info = LineHelpers.line(in: context.text, containing: pos)
+            let trimmed = info.content.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                // Blank line ends the list item body.
+                return false
+            }
+            if LineHelpers.listMatch(in: info.content) != nil {
+                return true
+            }
+            if info.indent.isEmpty {
+                return false
+            }
+            let prev = info.range.location - 1
+            if prev >= pos { break }
+            pos = prev
+        }
+        return false
+    }
+
     public static func indent(in context: EditingContext, outdent: Bool) -> TextEdit? {
         let unit = resolvedIndentUnit(in: context)
         let ns = context.text as NSString
@@ -49,7 +111,10 @@ public enum IndentBehavior {
             let original = ns.substring(with: info.range)
             if replacement == original { continue }
             let delta = (replacement as NSString).length - info.range.length
-            if info.range.location < selection.location {
+            // Indent prepends at line start: caret on this line (including column 0) moves forward.
+            // Outdent removes from line start: only carets after line start move backward.
+            if info.range.location < selection.location
+                || (!outdent && info.range.location == selection.location && delta > 0) {
                 deltaBeforeSelection += delta
             }
             totalDelta += delta

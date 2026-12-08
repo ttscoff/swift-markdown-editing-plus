@@ -16,11 +16,15 @@ public enum PasteBehavior {
                 )
             )
         }
-        // Reference / footnote definitions already have `]: ` — paste the bare URL.
-        let replacement = isAfterDefinitionMarker(in: context)
+        // Already in a URL slot (`]: …` or inside `(…)`) — paste the bare URL.
+        let replacement = prefersBareURL(in: context)
             ? trimmed
             : "<\(trimmed)>"
         return TextEdit.insert(replacement, at: context.selectedRange.location)
+    }
+
+    private static func prefersBareURL(in context: EditingContext) -> Bool {
+        isAfterDefinitionMarker(in: context) || isInsideParentheses(in: context)
     }
 
     /// True when the caret follows `]:` on the current line (optional spaces after).
@@ -39,6 +43,37 @@ public enum PasteBehavior {
             options: .regularExpression
         )
         return trimmedTrailing.hasSuffix("]:")
+    }
+
+    /// True when the caret sits between a `(` and its matching `)` (e.g. `[text](|)`).
+    private static func isInsideParentheses(in context: EditingContext) -> Bool {
+        let loc = context.selectedRange.location
+        let ns = context.text as NSString
+        guard loc > 0, loc <= ns.length else { return false }
+
+        var i = loc - 1
+        var foundOpen = false
+        while i >= 0 {
+            let ch = Character(UnicodeScalar(ns.character(at: i))!)
+            if ch == ")" { return false }
+            if ch == "(" {
+                foundOpen = true
+                break
+            }
+            if ch == "\n" { return false }
+            i -= 1
+        }
+        guard foundOpen else { return false }
+
+        var j = loc
+        while j < ns.length {
+            let ch = Character(UnicodeScalar(ns.character(at: j))!)
+            if ch == "(" { return false }
+            if ch == ")" { return true }
+            if ch == "\n" { return false }
+            j += 1
+        }
+        return false
     }
 
     public static func listPaste(clipboard: String, in context: EditingContext) -> TextEdit? {
