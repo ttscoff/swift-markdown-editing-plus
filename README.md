@@ -205,7 +205,7 @@ config.bindItalicMarker(key: "MarkdownItalicMarker", default: .underscore)
 
 Store the bullet as the raw character string (`"*"`, `"-"`, or `"+"`) in `UserDefaults`. Indent mode and tab width still live on `configuration.style` directly.
 
-Character pairing only inserts a closer after whitespace or at the start of a line (or when wrapping a selection), so contractions like `don't` are left alone. Exception: `[` and `(` still pair right after `]`, so `[label][id]` and `[label](url)` work as expected.
+Character pairing only inserts a closer after whitespace or at the start of a line (or when wrapping a selection), and only when the caret is not touching a non-whitespace character on the right — so `|testing` + `[` inserts a single `[`, not `[]`. Contractions like `don't` are left alone. Exception: `[` and `(` still pair right after `]`, so `[label][id]` and `[label](url)` work as expected.
 
 ## Wiki titles
 

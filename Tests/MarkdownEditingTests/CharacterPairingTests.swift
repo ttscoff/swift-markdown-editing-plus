@@ -102,5 +102,36 @@ final class CharacterPairingTests: XCTestCase {
         let ctx = EditingContext(text: "[label]", selectedRange: NSRange(location: 7, length: 0))
         XCTAssertNil(CharacterPairing.edit(inserting: "'", in: ctx, options: options))
     }
+
+    func testNoPairWhenCharacterTouchesCaretOnRight() {
+        // |testing + [ must not become []|testing
+        let ctx = EditingContext(text: "testing", selectedRange: NSRange(location: 0, length: 0))
+        XCTAssertNil(CharacterPairing.edit(inserting: "[", in: ctx, options: options))
+        XCTAssertNil(CharacterPairing.edit(inserting: "(", in: ctx, options: options))
+        XCTAssertNil(CharacterPairing.edit(inserting: "*", in: ctx, options: options))
+    }
+
+    func testNoPairBeforeWordAfterWhitespace() {
+        // "say |hi" + ' must not wrap into the word
+        let ctx = EditingContext(text: "say hi", selectedRange: NSRange(location: 4, length: 0))
+        XCTAssertNil(CharacterPairing.edit(inserting: "'", in: ctx, options: options))
+        XCTAssertNil(CharacterPairing.edit(inserting: "[", in: ctx, options: options))
+    }
+
+    func testStillPairsBeforeWhitespaceOrEOF() {
+        let beforeSpace = EditingContext(text: "hi there", selectedRange: NSRange(location: 2, length: 0))
+        // "hi| there" — left is letter, so still blocked by left-side rule
+        XCTAssertNil(CharacterPairing.edit(inserting: "[", in: beforeSpace, options: options))
+
+        let afterSpaceBeforeSpace = EditingContext(
+            text: "a  b",
+            selectedRange: NSRange(location: 2, length: 0)
+        )
+        // "a | b" — both sides whitespace → pair
+        XCTAssertEqual(
+            CharacterPairing.edit(inserting: "[", in: afterSpaceBeforeSpace, options: options)?.replacement,
+            "[]"
+        )
+    }
 }
 

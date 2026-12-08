@@ -104,8 +104,17 @@ public enum CharacterPairing {
     }
 
     /// True at document start, after whitespace/newline, or for Markdown link
-    /// continuations where `[` or `(` follows a closing `]`.
+    /// continuations where `[` or `(` follows a closing `]`. Never pairs when a
+    /// non-whitespace character is immediately to the right of the caret.
     public static func canStartPair(at location: Int, inserting char: Character, in text: NSString) -> Bool {
+        // `|testing` + `[` must not become `[]|testing`.
+        if location < text.length {
+            let next = Character(UnicodeScalar(text.character(at: location))!)
+            if !next.isWhitespace && !next.isNewline {
+                return false
+            }
+        }
+
         if location <= 0 { return true }
         let prev = Character(UnicodeScalar(text.character(at: location - 1))!)
         if prev.isWhitespace || prev.isNewline { return true }
