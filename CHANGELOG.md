@@ -1,3 +1,7 @@
+## [1.0.0] - 2026-12-08
+
+[1.0.0]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.0
+
 # Changelog
 
 All notable changes to this project will be documented in this file.
