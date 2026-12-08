@@ -67,9 +67,10 @@ public enum CharacterPairing {
             return wrapSelection(String(char), String(closer), in: context)
         }
 
-        // Only auto-pair after whitespace or at the start of the line/document.
-        // Prevents contractions like don't → don''t, and mid-word * / _ pairs.
-        guard canStartPair(at: loc, in: ns) else {
+        // Only auto-pair after whitespace / BOL, or Markdown link continuations
+        // (`][` reference id, `](` inline URL). Keeps contractions and mid-word
+        // * / _ from pairing.
+        guard canStartPair(at: loc, inserting: char, in: ns) else {
             return nil
         }
 
@@ -102,11 +103,20 @@ public enum CharacterPairing {
         )
     }
 
-    /// True at document start, or when the previous character is whitespace/newline.
-    public static func canStartPair(at location: Int, in text: NSString) -> Bool {
+    /// True at document start, after whitespace/newline, or for Markdown link
+    /// continuations where `[` or `(` follows a closing `]`.
+    public static func canStartPair(at location: Int, inserting char: Character, in text: NSString) -> Bool {
         if location <= 0 { return true }
         let prev = Character(UnicodeScalar(text.character(at: location - 1))!)
-        return prev.isWhitespace || prev.isNewline
+        if prev.isWhitespace || prev.isNewline { return true }
+        // [label][id] and [label](url)
+        if prev == "]", (char == "[" || char == "(") { return true }
+        return false
+    }
+
+    /// True at document start, or when the previous character is whitespace/newline.
+    public static func canStartPair(at location: Int, in text: NSString) -> Bool {
+        canStartPair(at: location, inserting: " ", in: text)
     }
 
     private static func wrapSelection(_ prefix: String, _ suffix: String, in context: EditingContext) -> TextEdit {

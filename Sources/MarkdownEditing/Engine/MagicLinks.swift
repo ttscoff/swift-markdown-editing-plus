@@ -60,60 +60,119 @@ public enum MagicLinks {
     }
 
     private static func insertReference(in context: EditingContext) -> TextEdit? {
-        guard context.hasSelection else {
-            return nil
+        let ns = context.text as NSString
+        let target: NSRange
+        if context.hasSelection {
+            target = context.selectedRange
+        } else if let word = wordRange(at: context.selectedRange.location, in: context.text) {
+            target = word
+        } else {
+            // Nothing to wrap — insert an empty reference placeholder at the caret.
+            target = NSRange(location: context.selectedRange.location, length: 0)
         }
+        guard NSMaxRange(target) <= ns.length else { return nil }
+        let selected = ns.substring(with: target)
+
         let n = nextNumber(kind: .reference, in: context.text)
-        let selected = context.selectedString
         let inline = "[\(selected)][\(n)]"
         let definition = "[\(n)]: "
-        let ns = context.text as NSString
-        let leading = appendNewlinesNeeded(in: context.text)
-        let prefix = ns.substring(with: NSRange(location: 0, length: context.selectedRange.location))
-        let suffixStart = NSMaxRange(context.selectedRange)
-        let suffix = ns.substring(with: NSRange(location: suffixStart, length: ns.length - suffixStart))
-        let newText = prefix + inline + suffix + leading + definition
-        let defCursor = (prefix as NSString).length + (inline as NSString).length
-            + (suffix as NSString).length + (leading as NSString).length + (definition as NSString).length
+        // Surgical edit: rewrite from the target through EOF, leave the prefix alone.
+        // Full-document replaces are flaky with NSTextView + highlighting.
+        let afterTarget = ns.substring(
+            with: NSRange(location: NSMaxRange(target), length: ns.length - NSMaxRange(target))
+        )
+        let bodyWithoutDef = ns.substring(with: NSRange(location: 0, length: target.location))
+            + inline
+            + afterTarget
+        let leadingNewlines = appendNewlinesNeeded(in: bodyWithoutDef)
+        let replacement = inline + afterTarget + leadingNewlines + definition
+        let range = NSRange(location: target.location, length: ns.length - target.location)
+        let defCursor = target.location
+            + (inline as NSString).length
+            + (afterTarget as NSString).length
+            + (leadingNewlines as NSString).length
+            + (definition as NSString).length
         return TextEdit(
-            range: NSRange(location: 0, length: ns.length),
-            replacement: newText,
+            range: range,
+            replacement: replacement,
             selectedRange: NSRange(location: defCursor, length: 0)
         )
+    }
+
+    private static func wordRange(at location: Int, in text: String) -> NSRange? {
+        let ns = text as NSString
+        guard ns.length > 0 else { return nil }
+        let loc = min(max(0, location), ns.length)
+        let letters = CharacterSet.alphanumerics.union(.init(charactersIn: "_-'"))
+        var start = loc
+        if start == ns.length { start -= 1 }
+        guard start >= 0 else { return nil }
+
+        // Prefer word containing caret, else word to the left.
+        if start < ns.length {
+            let ch = UnicodeScalar(ns.character(at: start))!
+            if !letters.contains(ch) {
+                if start > 0, letters.contains(UnicodeScalar(ns.character(at: start - 1))!) {
+                    start -= 1
+                } else {
+                    return nil
+                }
+            }
+        }
+        var i = start
+        while i > 0, letters.contains(UnicodeScalar(ns.character(at: i - 1))!) {
+            i -= 1
+        }
+        var j = start
+        while j < ns.length, letters.contains(UnicodeScalar(ns.character(at: j))!) {
+            j += 1
+        }
+        let range = NSRange(location: i, length: j - i)
+        return range.length > 0 ? range : nil
     }
 
     private static func insertFootnote(in context: EditingContext) -> TextEdit {
         let n = nextNumber(kind: .footnote, in: context.text)
         let ns = context.text as NSString
-        let selected = context.selectedString
-        let inline: String
         if context.hasSelection {
-            inline = "[^\(n)]"
+            let target = context.selectedRange
+            let selected = context.selectedString
+            let inline = "[^\(n)]"
             let definition = "[^\(n)]: \(selected)"
-            let prefix = ns.substring(with: NSRange(location: 0, length: context.selectedRange.location))
-            let afterSel = NSMaxRange(context.selectedRange)
-            let middle = ns.substring(with: NSRange(location: afterSel, length: ns.length - afterSel))
-            // Remove selection from body (moved to footnote), insert marker at selection start
-            let leading = appendNewlinesNeeded(in: prefix + inline + middle)
-            let newText = prefix + inline + middle + leading + definition
-            let cursor = (prefix as NSString).length + (inline as NSString).length
+            let afterSel = ns.substring(
+                with: NSRange(location: NSMaxRange(target), length: ns.length - NSMaxRange(target))
+            )
+            let bodyWithoutDef = ns.substring(with: NSRange(location: 0, length: target.location))
+                + inline
+                + afterSel
+            let leading = appendNewlinesNeeded(in: bodyWithoutDef)
+            let replacement = inline + afterSel + leading + definition
             return TextEdit(
-                range: NSRange(location: 0, length: ns.length),
-                replacement: newText,
-                selectedRange: NSRange(location: cursor, length: 0)
+                range: NSRange(location: target.location, length: ns.length - target.location),
+                replacement: replacement,
+                selectedRange: NSRange(
+                    location: target.location + (inline as NSString).length,
+                    length: 0
+                )
             )
         } else {
             let insertLoc = insertionPointForFootnote(in: context)
-            inline = "[^\(n)]"
+            let inline = "[^\(n)]"
             let definition = "[^\(n)]: "
-            let prefix = ns.substring(with: NSRange(location: 0, length: insertLoc))
-            let suffix = ns.substring(with: NSRange(location: insertLoc, length: ns.length - insertLoc))
-            let leading = appendNewlinesNeeded(in: prefix + inline + suffix)
-            let newText = prefix + inline + suffix + leading + definition
-            let defCursor = (newText as NSString).length
+            let after = ns.substring(with: NSRange(location: insertLoc, length: ns.length - insertLoc))
+            let bodyWithoutDef = ns.substring(with: NSRange(location: 0, length: insertLoc))
+                + inline
+                + after
+            let leading = appendNewlinesNeeded(in: bodyWithoutDef)
+            let replacement = inline + after + leading + definition
+            let defCursor = insertLoc
+                + (inline as NSString).length
+                + (after as NSString).length
+                + (leading as NSString).length
+                + (definition as NSString).length
             return TextEdit(
-                range: NSRange(location: 0, length: ns.length),
-                replacement: newText,
+                range: NSRange(location: insertLoc, length: ns.length - insertLoc),
+                replacement: replacement,
                 selectedRange: NSRange(location: defCursor, length: 0)
             )
         }
@@ -136,56 +195,68 @@ public enum MagicLinks {
     }
 
     private static func jumpIfOnExisting(kind: MagicLinkKind, in context: EditingContext) -> TextEdit? {
+        // With an explicit selection, always insert/wrap — don't steal into jump mode.
+        if context.hasSelection { return nil }
+
         let loc = context.selectedRange.location
         let text = context.text
         let ns = text as NSString
-
-        let pattern: String
-        switch kind {
-        case .reference:
-            pattern = #"\[([^\]^]+)\](?:\[([^\]]*)\])?"#
-        case .footnote:
-            pattern = #"\[\^([^\]]+)\]"#
-        }
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
-
         let line = LineHelpers.line(in: text, containing: loc)
-        let lineRange = line.contentRange
-        let matches = regex.matches(in: text, range: lineRange)
-        for match in matches {
-            if NSLocationInRange(loc, match.range) || loc == NSMaxRange(match.range) {
-                let idRange = match.range(at: 1)
-                guard idRange.location != NSNotFound else { continue }
-                let id = ns.substring(with: idRange)
-                if isDefinitionLine(line.content, id: id, kind: kind) {
-                    if let use = firstUseLocation(of: id, kind: kind, in: text) {
-                        return TextEdit.moveCursor(to: use)
-                    }
-                } else if let def = definitionLocation(of: id, kind: kind, in: text) {
-                    return TextEdit.moveCursor(to: def)
-                } else {
-                    // Append missing definition
-                    let leading = appendNewlinesNeeded(in: text)
-                    let defText: String
-                    switch kind {
-                    case .reference: defText = "[\(id)]: "
-                    case .footnote: defText = "[^\(id)]: "
-                    }
-                    let newText = text + leading + defText
-                    return TextEdit(
-                        range: NSRange(location: 0, length: ns.length),
-                        replacement: newText,
-                        selectedRange: NSRange(location: (newText as NSString).length, length: 0)
-                    )
-                }
-            }
-        }
 
         // Definition line under caret
         if let id = definitionID(on: line.content, kind: kind) {
             if let use = firstUseLocation(of: id, kind: kind, in: text) {
                 return TextEdit.moveCursor(to: use)
             }
+            return nil
+        }
+
+        let pattern: String
+        switch kind {
+        case .reference:
+            // Only real reference uses: [text][id] — not tasks [ ]/[x], not bare [text].
+            pattern = #"\[([^\]\n]+)\]\[([^\]\n]*)\]"#
+        case .footnote:
+            pattern = #"\[\^([^\]]+)\]"#
+        }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+
+        let lineRange = line.contentRange
+        let matches = regex.matches(in: text, range: lineRange)
+        for match in matches {
+            guard NSLocationInRange(loc, match.range) || loc == NSMaxRange(match.range) else {
+                continue
+            }
+            let idRange: NSRange
+            switch kind {
+            case .reference:
+                idRange = match.range(at: 2)
+            case .footnote:
+                idRange = match.range(at: 1)
+            }
+            guard idRange.location != NSNotFound else { continue }
+            let id = ns.substring(with: idRange)
+            let lookupID = id.isEmpty ? ns.substring(with: match.range(at: 1)) : id
+
+            if let def = definitionLocation(of: lookupID, kind: kind, in: text) {
+                return TextEdit.moveCursor(to: def)
+            }
+            // Append missing definition for an existing use.
+            let leading = appendNewlinesNeeded(in: text)
+            let defText: String
+            switch kind {
+            case .reference:
+                let defID = id.isEmpty ? String(nextNumber(kind: .reference, in: text)) : id
+                defText = "[\(defID)]: "
+            case .footnote:
+                defText = "[^\(lookupID)]: "
+            }
+            let newText = text + leading + defText
+            return TextEdit(
+                range: NSRange(location: 0, length: ns.length),
+                replacement: newText,
+                selectedRange: NSRange(location: (newText as NSString).length, length: 0)
+            )
         }
         return nil
     }
@@ -233,9 +304,15 @@ public enum MagicLinks {
     private static func isDefinitionLine(_ line: String, id: String, kind: MagicLinkKind) -> Bool {
         switch kind {
         case .reference:
-            return line.range(of: #"^\s*\["# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#, options: .regularExpression) != nil
+            return line.range(
+                of: #"^[ \t]*\["# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#,
+                options: .regularExpression
+            ) != nil
         case .footnote:
-            return line.range(of: #"^\s*\[\^"# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#, options: .regularExpression) != nil
+            return line.range(
+                of: #"^[ \t]*\[\^"# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#,
+                options: .regularExpression
+            ) != nil
         }
     }
 
@@ -243,9 +320,10 @@ public enum MagicLinks {
         let pattern: String
         switch kind {
         case .reference:
-            pattern = #"^\s*\[([^\]^]+)\]:\s*"#
+            // Spaces/tabs only — never newlines, or a blank line above can steal the match.
+            pattern = #"^[ \t]*\[([^\]^]+)\]:[ \t]*"#
         case .footnote:
-            pattern = #"^\s*\[\^([^\]]+)\]:\s*"#
+            pattern = #"^[ \t]*\[\^([^\]]+)\]:[ \t]*"#
         }
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)),
@@ -259,9 +337,10 @@ public enum MagicLinks {
         let pattern: String
         switch kind {
         case .reference:
-            pattern = #"^\s*\["# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#
+            // `[ \t]*` not `\s*` — `\s` matches newlines and can anchor on the blank line above.
+            pattern = #"^[ \t]*\["# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#
         case .footnote:
-            pattern = #"^\s*\[\^"# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#
+            pattern = #"^[ \t]*\[\^"# + NSRegularExpression.escapedPattern(for: id) + #"\]:"#
         }
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .anchorsMatchLines) else {
             return nil
@@ -270,7 +349,15 @@ public enum MagicLinks {
         guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else {
             return nil
         }
-        return match.range.location
+        // Land on the `[` of the definition, not leading indentation.
+        let full = match.range
+        let line = LineHelpers.line(in: text, containing: full.location)
+        let content = line.content as NSString
+        let bracket = content.range(of: kind == .reference ? "[" : "[^")
+        if bracket.location != NSNotFound {
+            return line.range.location + bracket.location
+        }
+        return full.location
     }
 
     private static func firstUseLocation(of id: String, kind: MagicLinkKind, in text: String) -> Int? {

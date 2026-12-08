@@ -1,0 +1,15 @@
+Polish toggles, magic links, and selection
+
+@fixed **Bold/italic toggle** unwraps surrounding markers instead of stacking markup
+@fixed **Character pairing** for `[` and `(` right after `]` so reference and inline links pair
+@fixed **URL paste** after `]:` inserts a bare URL without angle brackets
+@fixed **Semantic selection** expands from the current caret/selection instead of jumping to the paragraph
+@fixed **Code fence detection** so carets before a later fence are not treated as inside it
+@fixed **Magic reference/footnote** works from the word at the caret, not only an explicit selection
+@fixed **Jump to definition** lands on the definition line instead of the blank line above
+@improved **Magic link edits** scroll the caret into view after insert or jump
+@improved Demo **Ref Link** / **Footnote** toolbar actions plus F6/F7 and Ctrl-Cmd-R/F shortcuts
+
+Updated pairing note in README.
+Covered pairing, paste, emphasis, semantic selection, fence detection, and magic-link jumps with tests.
+Demo routes magic actions through a shared editor helper so menu, toolbar, and key monitors stay in sync.

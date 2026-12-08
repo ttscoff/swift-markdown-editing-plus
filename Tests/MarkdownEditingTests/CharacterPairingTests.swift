@@ -81,5 +81,26 @@ final class CharacterPairingTests: XCTestCase {
         XCTAssertNil(CharacterPairing.edit(inserting: "(", in: ctx, options: options))
         XCTAssertNil(CharacterPairing.edit(inserting: "*", in: ctx, options: options))
     }
+
+    func testBracketPairsAfterClosingBracket() {
+        // [label]| → [label][|] for reference links
+        let ctx = EditingContext(text: "[label]", selectedRange: NSRange(location: 7, length: 0))
+        let edit = CharacterPairing.edit(inserting: "[", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "[]")
+        XCTAssertEqual(edit?.selectedRange.location, 8)
+    }
+
+    func testParenPairsAfterClosingBracket() {
+        // [label]| → [label](|) for inline links
+        let ctx = EditingContext(text: "[label]", selectedRange: NSRange(location: 7, length: 0))
+        let edit = CharacterPairing.edit(inserting: "(", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "()")
+        XCTAssertEqual(edit?.selectedRange.location, 8)
+    }
+
+    func testApostropheStillDoesNotPairAfterBracket() {
+        let ctx = EditingContext(text: "[label]", selectedRange: NSRange(location: 7, length: 0))
+        XCTAssertNil(CharacterPairing.edit(inserting: "'", in: ctx, options: options))
+    }
 }
 

@@ -301,42 +301,53 @@ public enum LineHelpers {
         return max(1, expected)
     }
 
+    /// True when `location` falls on a content line between a matching fence pair.
+    /// Opening/closing fence lines themselves are not "inside".
     public static func locationIsInsideFence(in text: String, location: Int) -> Bool {
         let ns = text as NSString
+        guard ns.length > 0 else { return false }
+        let loc = min(max(0, location), ns.length)
         var inFence = false
         var fenceMarker: String?
         var pos = 0
         while pos < ns.length {
-            let line = line(in: text, containing: pos)
-            if let fence = isFenceLine(line.content) {
+            let info = line(in: text, containing: pos)
+            let lineStart = info.range.location
+            let lineEnd = NSMaxRange(info.range)
+            // Caret at EOF counts as belonging to the last line.
+            let containsLocation =
+                (loc >= lineStart && loc < lineEnd)
+                || (loc == ns.length && lineEnd == ns.length)
+
+            if let fence = isFenceLine(info.content) {
                 if !inFence {
+                    // Opening fence.
                     inFence = true
                     fenceMarker = String(fence.marker.prefix(1))
-                } else if let marker = fenceMarker,
-                          fence.marker.hasPrefix(marker) {
-                    let fenceEnd = NSMaxRange(line.range)
-                    if location < line.range.location {
-                        return inFence
-                    }
-                    if location < fenceEnd && location >= line.range.location {
-                        return false
-                    }
+                    if containsLocation { return false }
+                } else if let marker = fenceMarker, fence.marker.hasPrefix(marker) {
+                    // Closing fence.
+                    if containsLocation { return false }
                     inFence = false
                     fenceMarker = nil
-                }
-            } else if inFence {
-                if location >= line.range.location && location < NSMaxRange(line.range) {
+                } else if containsLocation {
+                    // Fence-looking line with a different marker while open — still inside.
                     return true
                 }
-                if location < line.range.location {
-                    return true
-                }
+            } else if containsLocation {
+                return inFence
             }
-            let next = NSMaxRange(line.range)
+
+            // Once we've passed the line that contains `loc`, the answer is known.
+            if lineEnd > loc || containsLocation {
+                return false
+            }
+
+            let next = lineEnd
             if next <= pos { break }
             pos = next
         }
-        return inFence && location <= ns.length
+        return false
     }
 
     public static func enumerateLines(in text: String, body: (LineInfo) -> Void) {

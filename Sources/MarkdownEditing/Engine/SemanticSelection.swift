@@ -12,22 +12,24 @@ public enum SemanticSelection {
         case document
     }
 
-    public static func expand(in context: EditingContext, from level: Level) -> (range: NSRange, level: Level)? {
-        let nextCases = Level.allCases.filter { $0.rawValue > level.rawValue }
-        let loc = context.selectedRange.length == 0
-            ? context.selectedRange.location
-            : context.selectedRange.location
-        for next in nextCases {
-            if let range = range(for: next, at: loc, current: context.selectedRange, in: context.text),
-               range.length > context.selectedRange.length
-                || (range.location != context.selectedRange.location && range.length >= context.selectedRange.length) {
-                if range != context.selectedRange {
-                    return (range, next)
-                }
+    /// Expand to the next semantic unit that strictly contains the current selection.
+    /// Ignores any stored level — growth is based only on `context.selectedRange`.
+    public static func expand(in context: EditingContext, from level: Level = .caret) -> (range: NSRange, level: Level)? {
+        _ = level // kept for API compatibility; selection drives expansion
+        let current = context.selectedRange
+        let anchor = expansionAnchor(for: current, in: context.text)
+
+        for next in Level.allCases where next.rawValue > Level.caret.rawValue {
+            guard let candidate = range(for: next, at: anchor, current: current, in: context.text) else {
+                continue
+            }
+            if isStrictExpansion(from: current, to: candidate) {
+                return (candidate, next)
             }
         }
+
         let doc = NSRange(location: 0, length: context.utf16Length)
-        if context.selectedRange != doc {
+        if isStrictExpansion(from: current, to: doc) {
             return (doc, .document)
         }
         return nil
@@ -39,6 +41,7 @@ public enum SemanticSelection {
     ) -> (range: NSRange, stack: [NSRange])? {
         var stack = stack
         guard let previous = stack.popLast() else { return nil }
+        _ = context
         return (previous, stack)
     }
 
@@ -56,7 +59,7 @@ public enum SemanticSelection {
         case .word:
             return ns.rangeOfWord(at: loc)
         case .delimiter:
-            return innermostDelimiter(at: loc, in: text) ?? ns.rangeOfWord(at: loc)
+            return innermostDelimiter(containing: current, at: loc, in: text)
         case .sentence:
             return sentenceRange(at: loc, in: text)
         case .paragraph:
@@ -70,17 +73,43 @@ public enum SemanticSelection {
         }
     }
 
-    private static func sentenceRange(at location: Int, in text: String) -> NSRange {
+    // MARK: - Helpers
+
+    private static func expansionAnchor(for selection: NSRange, in text: String) -> Int {
+        let ns = text as NSString
+        if selection.length == 0 {
+            return min(max(0, selection.location), ns.length)
+        }
+        // Prefer a point inside the selection so delimiter/word probes stay meaningful.
+        return min(selection.location + selection.length / 2, max(0, ns.length - 1))
+    }
+
+    private static func isStrictExpansion(from current: NSRange, to candidate: NSRange) -> Bool {
+        guard candidate.length > current.length else { return false }
+        if current.length == 0 {
+            // Caret: candidate must cover the caret position (at end-of-doc, location == length is OK).
+            return candidate.location <= current.location
+                && current.location <= NSMaxRange(candidate)
+        }
+        let union = NSUnionRange(current, candidate)
+        return NSEqualRanges(union, candidate)
+    }
+
+    private static func sentenceRange(at location: Int, in text: String) -> NSRange? {
         let ns = text as NSString
         let para = ns.paragraphRange(for: NSRange(location: location, length: 0))
         var start = para.location
         var end = NSMaxRange(para)
         let punctuation = CharacterSet(charactersIn: ".!?")
+        var foundStart = false
+        var foundEnd = false
+
         var i = location
         while i > para.location {
             let ch = ns.character(at: i - 1)
             if let scalar = UnicodeScalar(ch), punctuation.contains(scalar) {
                 start = i
+                foundStart = true
                 break
             }
             i -= 1
@@ -90,24 +119,31 @@ public enum SemanticSelection {
             let ch = ns.character(at: i)
             if let scalar = UnicodeScalar(ch), punctuation.contains(scalar) {
                 end = i + 1
+                foundEnd = true
                 break
             }
             i += 1
         }
-        return NSRange(location: start, length: end - start)
+
+        // No sentence boundaries in this paragraph — skip this level so expand
+        // goes word → paragraph instead of a fake "sentence" that is the paragraph.
+        if !foundStart, !foundEnd {
+            return nil
+        }
+
+        let range = NSRange(location: start, length: end - start)
+        return range.length > 0 ? range : nil
     }
 
     private static func contiguousBlock(at location: Int, in text: String) -> NSRange {
         let ns = text as NSString
         var startLine = LineHelpers.line(in: text, containing: location)
         var endLine = startLine
-        // expand up
         while startLine.range.location > 0 {
             let prev = LineHelpers.line(in: text, containing: startLine.range.location - 1)
             if LineHelpers.isBlankOrWhitespace(prev.content) { break }
             startLine = prev
         }
-        // expand down
         while NSMaxRange(endLine.range) < ns.length {
             let next = LineHelpers.line(in: text, containing: NSMaxRange(endLine.range))
             if LineHelpers.isBlankOrWhitespace(next.content) { break }
@@ -121,8 +157,10 @@ public enum SemanticSelection {
 
     private static func structuralBlock(at location: Int, in text: String) -> NSRange {
         let line = LineHelpers.line(in: text, containing: location)
-        if LineHelpers.listMatch(in: line.content) != nil
-            || LineHelpers.blockquotePrefix(of: line.content) != nil
+        if LineHelpers.listMatch(in: line.content) != nil {
+            return listStructure(at: location, in: text)
+        }
+        if LineHelpers.blockquotePrefix(of: line.content) != nil
             || LineHelpers.isFenceLine(line.content) != nil
             || LineHelpers.locationIsInsideFence(in: text, location: location) {
             return contiguousBlock(at: location, in: text)
@@ -130,7 +168,41 @@ public enum SemanticSelection {
         return contiguousBlock(at: location, in: text)
     }
 
-    private static func innermostDelimiter(at location: Int, in text: String) -> NSRange? {
+    /// Whole list run: contiguous list items (and their nested continuations) around `location`.
+    private static func listStructure(at location: Int, in text: String) -> NSRange {
+        let ns = text as NSString
+        var startLine = LineHelpers.line(in: text, containing: location)
+        var endLine = startLine
+
+        while startLine.range.location > 0 {
+            let prev = LineHelpers.line(in: text, containing: startLine.range.location - 1)
+            if LineHelpers.isBlankOrWhitespace(prev.content) { break }
+            if LineHelpers.listMatch(in: prev.content) == nil,
+               LineHelpers.leadingWhitespace(of: prev.content).isEmpty {
+                break
+            }
+            startLine = prev
+        }
+        while NSMaxRange(endLine.range) < ns.length {
+            let next = LineHelpers.line(in: text, containing: NSMaxRange(endLine.range))
+            if LineHelpers.isBlankOrWhitespace(next.content) { break }
+            if LineHelpers.listMatch(in: next.content) == nil,
+               LineHelpers.leadingWhitespace(of: next.content).isEmpty {
+                break
+            }
+            endLine = next
+        }
+        return NSRange(
+            location: startLine.range.location,
+            length: NSMaxRange(endLine.range) - startLine.range.location
+        )
+    }
+
+    private static func innermostDelimiter(
+        containing current: NSRange,
+        at location: Int,
+        in text: String
+    ) -> NSRange? {
         let pairs: [(Character, Character)] = [
             ("`", "`"), ("*", "*"), ("_", "_"),
             ("\"", "\""), ("'", "'"),
@@ -143,20 +215,20 @@ public enum SemanticSelection {
             for i in 0..<ns.length {
                 let ch = Character(UnicodeScalar(ns.character(at: i))!)
                 if ch == open {
-                    if open == close, let start = stack.last, location > start && location <= i {
+                    if open == close, let start = stack.last {
                         let range = NSRange(location: start, length: i - start + 1)
-                        if best == nil || range.length < best!.length {
-                            best = range
+                        if delimiterCandidate(range, contains: current, orCaret: location) {
+                            if best == nil || range.length < best!.length {
+                                best = range
+                            }
                         }
                         _ = stack.popLast()
-                    } else if open != close {
-                        stack.append(i)
                     } else {
                         stack.append(i)
                     }
                 } else if ch == close, open != close, let start = stack.popLast() {
-                    if location > start && location <= i {
-                        let range = NSRange(location: start, length: i - start + 1)
+                    let range = NSRange(location: start, length: i - start + 1)
+                    if delimiterCandidate(range, contains: current, orCaret: location) {
                         if best == nil || range.length < best!.length {
                             best = range
                         }
@@ -166,17 +238,55 @@ public enum SemanticSelection {
         }
         return best
     }
+
+    private static func delimiterCandidate(
+        _ range: NSRange,
+        contains current: NSRange,
+        orCaret location: Int
+    ) -> Bool {
+        if current.length == 0 {
+            return location >= range.location && location < NSMaxRange(range)
+        }
+        let union = NSUnionRange(current, range)
+        return NSEqualRanges(union, range) && range.length > current.length
+    }
 }
 
 private extension NSString {
     func rangeOfWord(at location: Int) -> NSRange {
         let loc = min(max(0, location), length)
-        guard length > 0 else { return NSRange(location: 0, length: 0)}
+        guard length > 0 else { return NSRange(location: 0, length: 0) }
         let idx = loc == length ? loc - 1 : loc
-        return self.rangeOfNode(
+        let wordChars = CharacterSet.alphanumerics.union(.init(charactersIn: "_-"))
+
+        // If caret is on/after a word character, expand that word.
+        // If caret is on whitespace/punctuation, prefer the word to the left,
+        // then the word to the right — never a single punctuation "word".
+        if loc > 0 {
+            let prev = UnicodeScalar(character(at: loc - 1))!
+            if wordChars.contains(prev) {
+                return rangeOfNode(
+                    at: loc - 1,
+                    start: { wordChars.contains($0) },
+                    continueForward: { wordChars.contains($0) }
+                )
+            }
+        }
+        if loc < length {
+            let next = UnicodeScalar(character(at: loc))!
+            if wordChars.contains(next) {
+                return rangeOfNode(
+                    at: loc,
+                    start: { wordChars.contains($0) },
+                    continueForward: { wordChars.contains($0) }
+                )
+            }
+        }
+        // Fallback: character under caret when not adjacent to a word (still useful for expand).
+        return rangeOfNode(
             at: idx,
-            start: { CharacterSet.alphanumerics.union(.init(charactersIn: "_-")).contains($0) },
-            continueForward: { CharacterSet.alphanumerics.union(.init(charactersIn: "_-")).contains($0) }
+            start: { wordChars.contains($0) },
+            continueForward: { wordChars.contains($0) }
         )
     }
 
@@ -195,7 +305,8 @@ private extension NSString {
         if j < length {
             let ch = character(at: j)
             if let scalar = UnicodeScalar(ch), !continueForward(scalar), i == j {
-                return NSRange(location: j, length: 1)
+                // Not on a word character and didn't walk left — empty probe.
+                return NSRange(location: j, length: 0)
             }
         }
         while j < length {

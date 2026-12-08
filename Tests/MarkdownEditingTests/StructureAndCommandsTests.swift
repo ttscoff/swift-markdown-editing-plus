@@ -9,6 +9,13 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertTrue(edit?.replacement.contains("[1]: ") == true)
     }
 
+    func testMagicReferenceUsesWordAtCaret() {
+        let ctx = EditingContext(text: "see Docs here", selectedRange: NSRange(location: 6, length: 0))
+        let edit = MagicLinks.handle(kind: .reference, in: ctx)
+        XCTAssertTrue(edit?.replacement.contains("[Docs][1]") == true)
+        XCTAssertTrue(edit?.replacement.contains("[1]: ") == true)
+    }
+
     func testMagicFootnote() {
         let ctx = EditingContext(text: "note", selectedRange: NSRange(location: 0, length: 4))
         let edit = MagicLinks.handle(kind: .footnote, in: ctx)
@@ -47,6 +54,58 @@ final class StructureAndCommandsTests: XCTestCase {
         let result = SemanticSelection.expand(in: ctx, from: .caret)
         XCTAssertEqual(result?.level, .word)
         XCTAssertEqual(result?.range, NSRange(location: 0, length: 5))
+    }
+
+    func testSemanticExpandFromCaretIgnoresStaleLevel() {
+        // Previously a stale .paragraph level made the first ⌘⌥↑ jump to the paragraph.
+        let text = "hello world\n\nnext"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 1, length: 0))
+        let result = SemanticSelection.expand(in: ctx, from: .paragraph)
+        XCTAssertEqual(result?.level, .word)
+        XCTAssertEqual(result?.range, NSRange(location: 0, length: 5))
+    }
+
+    func testSemanticExpandLadder() {
+        let text = "One two. Three four."
+        var ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        let word = SemanticSelection.expand(in: ctx, from: .caret)
+        XCTAssertEqual(word?.level, .word)
+        XCTAssertEqual(word?.range, NSRange(location: 0, length: 3))
+
+        ctx = EditingContext(text: text, selectedRange: word!.range)
+        let sentence = SemanticSelection.expand(in: ctx, from: .word)
+        XCTAssertEqual(sentence?.level, .sentence)
+        XCTAssertEqual(sentence?.range, NSRange(location: 0, length: 8)) // "One two."
+
+        ctx = EditingContext(text: text, selectedRange: sentence!.range)
+        let para = SemanticSelection.expand(in: ctx, from: .sentence)
+        XCTAssertEqual(para?.level, .paragraph)
+        XCTAssertEqual(para?.range, NSRange(location: 0, length: text.utf16.count))
+    }
+
+    func testSemanticExpandSkipsFakeSentence() {
+        // No .!? in the paragraph — don't treat the whole paragraph as a "sentence".
+        let text = "hello world"
+        var ctx = EditingContext(text: text, selectedRange: NSRange(location: 1, length: 0))
+        let word = SemanticSelection.expand(in: ctx)!
+        XCTAssertEqual(word.level, .word)
+        ctx = EditingContext(text: text, selectedRange: word.range)
+        let next = SemanticSelection.expand(in: ctx)!
+        XCTAssertEqual(next.level, .paragraph)
+        XCTAssertEqual(next.range, NSRange(location: 0, length: 11))
+    }
+
+    func testSemanticExpandInsideQuotes() {
+        let text = "say \"hello world\" now"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 6, length: 0)) // in hello
+        let word = SemanticSelection.expand(in: ctx)!
+        XCTAssertEqual(word.level, .word)
+        XCTAssertEqual((text as NSString).substring(with: word.range), "hello")
+        let quoted = SemanticSelection.expand(
+            in: EditingContext(text: text, selectedRange: word.range)
+        )!
+        XCTAssertEqual(quoted.level, .delimiter)
+        XCTAssertEqual((text as NSString).substring(with: quoted.range), "\"hello world\"")
     }
 
     func testCriticAddition() {
@@ -128,5 +187,80 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "[]")
         let back = MagicLinks.tabMagicLink(in: ctx, backtab: true)
         XCTAssertEqual(back?.replacement, "(http://)")
+    }
+
+    func testMagicReferenceAtStarterCaret55() {
+        let text = #"""
+        # MarkdownEditing Demo
+
+        All editing features are enabled. Try:
+
+        - Character pairing: type `(` or `[` or `*`
+        - Lists: type `- item` then Return
+        - Code fences: type a fence opener then Return
+        - **Bold** with ⌘B, _italic_ with ⌘I
+        - Links with ⌘K; put the caret in a word and press F6 (or ⌃⌘R) for a reference link —
+          the caret jumps to a new `[n]: ` definition at the bottom so you can paste the URL.
+          F7 / ⌃⌘F inserts a footnote. Also under the Markdown menu.
+        - Tasks: ⌥⌘T, or click the boxes below to toggle
+        - Wiki links: type `[[` then complete a sample title
+        - Reference links: type `][` after a label to complete an id from the definitions below
+        - CriticMarkup wrap and cleanup via the text view actions
+
+        - [ ] Click this checkbox
+        - [x] Already checked
+
+        Try completing here: [docs][
+
+        ```swift
+        print("fence pairing")
+        ```
+
+        > Blockquotes continue on Return
+
+        1. Ordered lists renumber
+        2. After edits
+
+        Paste a URL over selected text to make a Markdown link.
+
+        [docs]: https://example.com/docs
+        [api]: https://example.com/api
+        """#
+        XCTAssertEqual((text as NSString).length, 1021)
+        XCTAssertFalse(LineHelpers.locationIsInsideFence(in: text, location: 55))
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 55, length: 0))
+        let edit = MagicLinks.handle(kind: .reference, in: ctx)
+        XCTAssertNotNil(edit, "magic reference should apply at caret 55")
+        XCTAssertTrue(edit?.replacement.contains("[enabled][1]") == true)
+    }
+
+    func testFenceDetectionDoesNotPoisonEarlierCarets() {
+        let text = """
+        before
+
+        ```
+        inside
+        ```
+
+        after
+        """
+        let inside = (text as NSString).range(of: "inside").location
+        let before = (text as NSString).range(of: "before").location
+        let after = (text as NSString).range(of: "after").location
+        XCTAssertFalse(LineHelpers.locationIsInsideFence(in: text, location: before))
+        XCTAssertTrue(LineHelpers.locationIsInsideFence(in: text, location: inside))
+        XCTAssertFalse(LineHelpers.locationIsInsideFence(in: text, location: after))
+    }
+
+    func testJumpToDefinitionLandsOnDefinitionLine() {
+        let text = "See [x][1] here.\n\n[1]: https://example.com\n"
+        let use = (text as NSString).range(of: "][1]").location + 1
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: use, length: 0))
+        let edit = MagicLinks.handle(kind: .reference, in: ctx)
+        XCTAssertNotNil(edit)
+        let dest = edit!.selectedRange.location
+        let destLine = LineHelpers.line(in: text, containing: dest).content
+        XCTAssertTrue(destLine.hasPrefix("[1]:"), "jumped to \(destLine.debugDescription)")
+        XCTAssertEqual(dest, (text as NSString).range(of: "[1]:").location)
     }
 }

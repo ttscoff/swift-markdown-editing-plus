@@ -1,3 +1,5 @@
+import AppKit
+import MarkdownEditing
 import SwiftUI
 
 @main
@@ -39,6 +41,34 @@ struct MarkdownEditingDemoApp: App {
                 }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
             }
+
+            MagicLinkCommands()
+        }
+    }
+}
+
+private struct MagicLinkCommands: Commands {
+    @FocusedObject private var document: DemoDocument?
+
+    var body: some Commands {
+        CommandMenu("Markdown") {
+            Button("Magic Reference Link") {
+                if let document {
+                    document.magicReference()
+                } else {
+                    DemoEditorActions.magicReference()
+                }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .control])
+
+            Button("Magic Footnote") {
+                if let document {
+                    document.magicFootnote()
+                } else {
+                    DemoEditorActions.magicFootnote()
+                }
+            }
+            .keyboardShortcut("f", modifiers: [.command, .control])
         }
     }
 }

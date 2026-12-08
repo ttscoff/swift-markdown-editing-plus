@@ -7,6 +7,9 @@ open class MarkdownTextView: NSTextView {
     /// True while invoking `complete(_:)` so AppKit's intermediate "final" insert is ignored.
     private var isAutocompleting = false
 
+    /// Catches F6/F7 before SwiftUI/menu key-equivalent handling can swallow them.
+    private var functionKeyMonitor: Any?
+
     public var markdownConfiguration: MarkdownEditingConfiguration {
         get { markdownController.configuration }
         set { markdownController.configuration = newValue }
@@ -32,12 +35,76 @@ open class MarkdownTextView: NSTextView {
         commonInit()
     }
 
+    deinit {
+        removeFunctionKeyMonitor()
+    }
+
     private func commonInit() {
         allowsUndo = true
         isEditable = true
         isSelectable = true
         markdownController.attach(to: self)
         markdown_associatedController = markdownController
+    }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            installFunctionKeyMonitor()
+        } else {
+            removeFunctionKeyMonitor()
+        }
+    }
+
+    private func installFunctionKeyMonitor() {
+        removeFunctionKeyMonitor()
+        functionKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            guard Self.isMagicFunctionKey(event) else { return event }
+            guard self.isFocusedEditor else { return event }
+            if self.markdownController.handleKeyDown(event) {
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func removeFunctionKeyMonitor() {
+        if let functionKeyMonitor {
+            NSEvent.removeMonitor(functionKeyMonitor)
+            self.functionKeyMonitor = nil
+        }
+    }
+
+    /// True when this text view should receive Markdown function-key shortcuts.
+    private var isFocusedEditor: Bool {
+        guard let window, window.isKeyWindow else { return false }
+        guard let first = window.firstResponder else { return false }
+        if first === self { return true }
+        if let view = first as? NSView, view.isDescendant(of: self) { return true }
+        // Walk the responder chain for hosting/SwiftUI wrappers.
+        var responder: NSResponder? = first
+        while let current = responder {
+            if current === self { return true }
+            responder = current.nextResponder
+        }
+        return false
+    }
+
+    private static func isMagicFunctionKey(_ event: NSEvent) -> Bool {
+        if event.specialKey == .f6 || event.specialKey == .f7 {
+            return true
+        }
+        // Carbon virtual key codes: F6 = 97, F7 = 98
+        if event.keyCode == 97 || event.keyCode == 98 {
+            return true
+        }
+        if let value = event.charactersIgnoringModifiers?.unicodeScalars.first?.value {
+            if value == UInt32(NSF6FunctionKey) || value == UInt32(NSF7FunctionKey) {
+                return true
+            }
+        }
+        return false
     }
 
     // MARK: - Typing
@@ -114,6 +181,14 @@ open class MarkdownTextView: NSTextView {
         super.keyDown(with: event)
     }
 
+    /// Function keys and menu key equivalents often arrive here instead of `keyDown`.
+    open override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if markdownController.handleKeyDown(event) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     open override func doCommand(by selector: Selector) {
         if markdownController.handleCommand(selector) {
             return
@@ -143,6 +218,14 @@ open class MarkdownTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
+        markdownController.selectionChanged()
+    }
+
+    open override func setSelectedRange(_ charRange: NSRange, affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRange(charRange, affinity: affinity, stillSelecting: stillSelecting)
+        if !stillSelecting {
+            markdownController.selectionChanged()
+        }
     }
 
     /// Maps a mouse event to a UTF-16 character index, accounting for text container inset.

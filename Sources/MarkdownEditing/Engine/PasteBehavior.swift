@@ -16,8 +16,29 @@ public enum PasteBehavior {
                 )
             )
         }
-        let replacement = "<\(trimmed)>"
+        // Reference / footnote definitions already have `]: ` — paste the bare URL.
+        let replacement = isAfterDefinitionMarker(in: context)
+            ? trimmed
+            : "<\(trimmed)>"
         return TextEdit.insert(replacement, at: context.selectedRange.location)
+    }
+
+    /// True when the caret follows `]:` on the current line (optional spaces after).
+    private static func isAfterDefinitionMarker(in context: EditingContext) -> Bool {
+        let loc = context.selectedRange.location
+        guard loc > 0 else { return false }
+        let line = LineHelpers.line(in: context.text, containing: loc)
+        let prefixLen = loc - line.range.location
+        guard prefixLen > 0 else { return false }
+        let prefix = (line.content as NSString).substring(
+            with: NSRange(location: 0, length: min(prefixLen, (line.content as NSString).length))
+        )
+        let trimmedTrailing = prefix.replacingOccurrences(
+            of: "\\s+$",
+            with: "",
+            options: .regularExpression
+        )
+        return trimmedTrailing.hasSuffix("]:")
     }
 
     public static func listPaste(clipboard: String, in context: EditingContext) -> TextEdit? {

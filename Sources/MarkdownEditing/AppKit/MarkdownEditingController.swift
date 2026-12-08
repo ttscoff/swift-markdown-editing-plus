@@ -12,6 +12,8 @@ public final class MarkdownEditingController: NSObject {
 
     private var selectionStack: [NSRange] = []
     private var selectionLevel: SemanticSelection.Level = .caret
+    /// Last range set by semantic expand/shrink; used to detect external selection moves.
+    private var lastSemanticRange: NSRange?
     private var renumberWorkItem: DispatchWorkItem?
     private var defaultsObserver: NSObjectProtocol?
     private var highlighter: MarkdownSyntaxHighlighter?
@@ -76,19 +78,45 @@ public final class MarkdownEditingController: NSObject {
            edit.range.location == edit.selectedRange.location || edit.range.length == 0 {
             // Pure selection / cursor move
             if edit.range.length == 0 && edit.replacement.isEmpty {
-                textView.setSelectedRange(edit.selectedRange)
+                revealSelection(edit.selectedRange, in: textView)
                 return true
             }
         }
-        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else {
+        let storageLength = (textView.string as NSString).length
+        guard edit.range.location >= 0,
+              NSMaxRange(edit.range) <= storageLength else {
             return false
         }
-        textView.replaceCharacters(in: edit.range, with: edit.replacement)
-        textView.setSelectedRange(edit.selectedRange)
-        textView.didChangeText()
+        let allowed = textView.shouldChangeText(in: edit.range, replacementString: edit.replacement)
+        if allowed {
+            textView.replaceCharacters(in: edit.range, with: edit.replacement)
+        } else if let storage = textView.textStorage {
+            // Some hosting setups reject large shouldChangeText ranges; force the edit.
+            storage.replaceCharacters(in: edit.range, with: edit.replacement)
+        } else {
+            return false
+        }
+        let newLength = (textView.string as NSString).length
+        let cursor = min(max(0, edit.selectedRange.location), newLength)
+        let selLen = min(edit.selectedRange.length, max(0, newLength - cursor))
+        revealSelection(NSRange(location: cursor, length: selLen), in: textView)
+        if allowed {
+            textView.didChangeText()
+        } else {
+            // Force path skipped shouldChangeText/didChangeText pairing — notify manually.
+            NotificationCenter.default.post(name: NSText.didChangeNotification, object: textView)
+            textView.delegate?.textDidChange?(Notification(name: NSText.didChangeNotification, object: textView))
+        }
         scheduleRenumberIfNeeded()
         scheduleHighlight()
         return true
+    }
+
+    /// Updates the selection and scrolls so the caret/selection is on screen.
+    /// Host apps shouldn't need to wire this for library-driven jumps.
+    private func revealSelection(_ range: NSRange, in textView: NSTextView) {
+        textView.setSelectedRange(range)
+        textView.scrollRangeToVisible(range)
     }
 
     // MARK: - Handlers
@@ -291,15 +319,32 @@ public final class MarkdownEditingController: NSObject {
             }
         }
 
-        // F6 / F7
-        if event.keyCode == 97 {
+        // F6 / F7 (also matched via specialKey when present)
+        if isFunctionKey(event, .f6) || event.keyCode == 97 {
             return handleCommand(#selector(MarkdownTextView.markdownMagicReference(_:)))
         }
-        if event.keyCode == 98 {
+        if isFunctionKey(event, .f7) || event.keyCode == 98 {
             return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
         }
 
+        // Reliable alternates (avoid ⌘⇧F = Find when usesFindBar is on).
+        if flags.contains(.command), flags.contains(.control),
+           !flags.contains(.option), !flags.contains(.shift) {
+            switch key.lowercased() {
+            case "r":
+                return handleCommand(#selector(MarkdownTextView.markdownMagicReference(_:)))
+            case "f":
+                return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
+            default:
+                break
+            }
+        }
+
         return false
+    }
+
+    private func isFunctionKey(_ event: NSEvent, _ key: NSEvent.SpecialKey) -> Bool {
+        event.specialKey == key
     }
 
     public func handleMouseDown(at characterIndex: Int) -> Bool {
@@ -450,27 +495,61 @@ public final class MarkdownEditingController: NSObject {
 
     // MARK: - Selection
 
+    /// Call when the text view's selection changes (click, arrows, etc.).
+    /// Clears the expand/shrink ladder if the change didn't come from us.
+    public func selectionChanged() {
+        guard let textView else { return }
+        let current = textView.selectedRange()
+        if let last = lastSemanticRange, NSEqualRanges(current, last) {
+            return
+        }
+        resetSemanticSelection()
+    }
+
+    private func resetSemanticSelection() {
+        selectionStack = []
+        selectionLevel = .caret
+        lastSemanticRange = nil
+    }
+
     private func expandSelection() -> Bool {
         guard let context = context(), let textView else { return false }
+        // If the user moved the caret/selection, restart the ladder from here.
+        if let last = lastSemanticRange, !NSEqualRanges(context.selectedRange, last) {
+            resetSemanticSelection()
+        }
+        if context.selectedRange.length == 0 {
+            selectionLevel = .caret
+        }
         selectionStack.append(context.selectedRange)
         guard let result = SemanticSelection.expand(in: context, from: selectionLevel) else {
             _ = selectionStack.popLast()
             return false
         }
         selectionLevel = result.level
+        lastSemanticRange = result.range
         textView.setSelectedRange(result.range)
         return true
     }
 
     private func shrinkSelection() -> Bool {
         guard let textView else { return false }
-        guard let result = SemanticSelection.shrink(in: context() ?? EditingContext(text: "", selectedRange: .init()), stack: selectionStack) else {
+        if let last = lastSemanticRange,
+           !NSEqualRanges(textView.selectedRange(), last) {
+            resetSemanticSelection()
+            return false
+        }
+        guard let result = SemanticSelection.shrink(
+            in: context() ?? EditingContext(text: "", selectedRange: .init()),
+            stack: selectionStack
+        ) else {
             return false
         }
         selectionStack = result.stack
         if let level = SemanticSelection.Level(rawValue: max(0, selectionLevel.rawValue - 1)) {
             selectionLevel = level
         }
+        lastSemanticRange = result.range
         textView.setSelectedRange(result.range)
         return true
     }

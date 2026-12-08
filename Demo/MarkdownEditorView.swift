@@ -55,12 +55,14 @@ struct MarkdownEditorView: NSViewRepresentable {
         textView.markdownConfiguration = config
 
         context.coordinator.textView = textView
+        DemoDocument.activeEditor = textView
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.document = document
         guard let textView = context.coordinator.textView else { return }
+        DemoDocument.activeEditor = textView
         if textView.string != document.text {
             let selected = textView.selectedRange()
             textView.string = document.text
@@ -91,6 +93,7 @@ struct MarkdownEditorView: NSViewRepresentable {
 
         init(document: DemoDocument) {
             self.document = document
+            super.init()
         }
 
         func textDidChange(_ notification: Notification) {

@@ -10,6 +10,14 @@ struct ContentView: View {
                     .font(.headline)
                     .lineLimit(1)
                 Spacer()
+                Button("Ref Link") {
+                    document.magicReference()
+                }
+                .help("Magic reference link (F6 / ⌃⌘R)")
+                Button("Footnote") {
+                    document.magicFootnote()
+                }
+                .help("Magic footnote (F7 / ⌃⌘F)")
                 Text(document.isDirty ? "Unsaved" : "Saved")
                     .font(.caption)
                     .foregroundStyle(document.isDirty ? .orange : .secondary)
@@ -21,5 +29,6 @@ struct ContentView: View {
             MarkdownEditorView(document: document)
         }
         .navigationTitle(document.windowTitle)
+        .focusedObject(document)
     }
 }

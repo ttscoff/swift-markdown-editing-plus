@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import MarkdownEditing
 import UniformTypeIdentifiers
 
 @MainActor
@@ -9,10 +10,21 @@ final class DemoDocument: ObservableObject {
     @Published var fileURL: URL?
     @Published var isDirty: Bool = false
 
+    /// Active editor for menu / F-key actions (set by `MarkdownEditorView`).
+    static weak var activeEditor: MarkdownTextView?
+
     private static let markdownType = UTType(filenameExtension: "md") ?? .plainText
 
     init() {
         self.text = Self.makeStarter()
+    }
+
+    func magicReference() {
+        DemoEditorActions.magicReference()
+    }
+
+    func magicFootnote() {
+        DemoEditorActions.magicFootnote()
     }
 
     private static func makeStarter() -> String {
@@ -25,7 +37,9 @@ final class DemoDocument: ObservableObject {
         - Lists: type `- item` then Return
         - Code fences: type a fence opener then Return
         - **Bold** with ⌘B, _italic_ with ⌘I
-        - Links with ⌘K, magic reference with F6, footnote with F7
+        - Links with ⌘K; put the caret in a word and press F6 (or ⌃⌘R) for a reference link —
+          the caret jumps to a new `[n]: ` definition at the bottom so you can paste the URL.
+          F7 / ⌃⌘F inserts a footnote. Also under the Markdown menu.
         - Tasks: ⌥⌘T, or click the boxes below to toggle
         - Wiki links: type `[[` then complete a sample title
         - Reference links: type `][` after a label to complete an id from the definitions below
