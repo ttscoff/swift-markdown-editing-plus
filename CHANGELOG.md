@@ -1,0 +1,67 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Update from `@`-tagged commits with:
+
+```bash
+changelog --update CHANGELOG.md --format keepachangelog
+```
+
+(Force a version with `-v 1.2.3` when cutting a release. Prefer running that from **Deploy**, which commits the result.)
+
+## [Unreleased]
+
+### New
+
+- **MarkdownTextView** drop-in NSTextView with Dingus/nvALT/nvUltra typing behaviors
+- **Feature flags** for every behavior, bindable to UserDefaults or live closures
+- **Forwarding controller** so existing NSTextView subclasses can opt in without swizzling
+- **Optional presentation** for syntax coloring, invisibles, gremlins, and line numbers
+- **Demo app** with MarkdownTextView, open/save, and all features enabled
+- **enableAllFeatures()** helper for turning on every editing flag at once
+- **Reference link autocomplete** for ][ usages and definition lines, with auto-trigger
+- **Focus mode** dims everything except the current sentence or paragraph
+- **Typewriter mode** keeps the caret line at the top (20%), middle, or bottom (20%) of the view
+- **Cmd-Return** inserts a plain newline at the end of the paragraph, and Shift-Cmd-Return opens a blank line above it
+- **Heading sizes** scale from the editor font
+- Demo **Settings** toggles features, style markers, focus, typewriter, and Paper, Mono, and Modern themes
+- **tabIndentsListItems** flag so Tab/Shift-Tab indent or outdent list items instead of inserting a tab
+
+### Changed
+
+- **Tab** inserts a tab or soft-tab at the caret outside lists, and indents or outdents a list item when tabIndentsListItems is on
+
+### Improved
+
+- **Bullet and emphasis markers** bindable via UserDefaults or live closures
+- **Magic link edits** scroll the caret into view after insert or jump
+- Demo **Ref Link** / **Footnote** toolbar actions plus F6/F7 and Ctrl-Cmd-R/F shortcuts
+- **Bold and italic** show weight and slant in the syntax highlighter
+
+### Fixed
+
+- **Demo launch** so the window activates when run via swift run
+- **Character pairing** so apostrophes and other pairs only insert after whitespace or at line start
+- **Character pairing** for `[` and `(` right after `]` so reference and inline links pair
+- **Character pairing** no longer inserts a closer when a non-whitespace character is immediately to the right of the caret
+- **Task checkbox clicks** with correct hit-testing for text insets
+- **Bold/italic toggle** unwraps surrounding markers instead of stacking markup
+- **URL paste** after `]:` inserts a bare URL without angle brackets
+- **URL paste** inside link parentheses inserts a bare URL without angle brackets
+- **Semantic selection** expands from the current caret/selection instead of jumping to the paragraph
+- **Code fence detection** so carets before a later fence are not treated as inside it
+- **Magic reference/footnote** works from the word at the caret, not only an explicit selection
+- **Jump to definition** lands on the definition line instead of the blank line above
+- **Return** in the middle of a list, quote, or indented continuation splits at the caret instead of jumping to the end of the line
+- **Return** at the start of a list, quote, heading, fence, or table no longer skips to the end of the line
+- **Empty headings** lose their marker on Return, and a blank indented line starts the next line at column 0
+- **Syntax highlighting** updates as you type and stays inside inline code, matched fences, and complete links
+- **Heading font** no longer becomes the document face when the caret sits in a heading
+- **Gremlin highlighting** marks zero-width, bidi, and other invisible characters, not ordinary non-ASCII text
+- **Tab** reaches the text view instead of moving SwiftUI focus
+
+[Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
