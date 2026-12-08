@@ -33,7 +33,11 @@ public enum MarkdownTypewriterMode: String, Sendable, CaseIterable, Identifiable
 /// Scroll-padding + caret anchoring for typewriter scrolling.
 @MainActor
 public enum TypewriterScrolling {
-    /// Top/bottom content insets so the caret line can sit at `fraction` even at doc edges.
+    /// Top/bottom overscroll that would let the caret line sit at `viewportFraction`.
+    ///
+    /// Do not assign the result to `NSScrollView.contentInsets`. Top plus bottom
+    /// equals the viewport, and AppKit then exposes a zero-height content area:
+    /// the pointer stays an arrow and clicks never reach the text.
     nonisolated public static func contentInsets(
         for mode: MarkdownTypewriterMode,
         visibleHeight: CGFloat,
@@ -56,8 +60,7 @@ public enum TypewriterScrolling {
         fraction: CGFloat
     ) {
         guard let scrollView = textView.enclosingScrollView,
-              let layoutManager = textView.layoutManager,
-              let textContainer = textView.textContainer else { return }
+              let layoutManager = textView.layoutManager else { return }
 
         let text = textView.string as NSString
         guard text.length > 0 else { return }
@@ -84,12 +87,10 @@ public enum TypewriterScrolling {
         guard abs(delta) > 0.5 else { return }
 
         var originY = clip.origin.y + delta
-        // Clamp to document bounds (including contentInsets).
         if let documentView = scrollView.documentView {
             let docHeight = documentView.bounds.height
-            let inset = scrollView.contentInsets
-            let minY = -inset.top
-            let maxY = max(minY, docHeight + inset.bottom - clip.height)
+            let minY: CGFloat = 0
+            let maxY = max(minY, docHeight - clip.height)
             originY = min(max(originY, minY), maxY)
         }
 
@@ -97,21 +98,39 @@ public enum TypewriterScrolling {
         scrollView.reflectScrolledClipView(scrollView.contentView)
     }
 
-    /// Apply insets for the mode and scroll the caret into the band.
+    /// Extra space above and below the text so the caret can sit on its band
+    /// at the start and end of the document. Kept on the text container so the
+    /// text view itself remains the click target.
+    nonisolated public static func verticalPadding(
+        for mode: MarkdownTypewriterMode,
+        visibleHeight: CGFloat
+    ) -> CGFloat {
+        guard let fraction = mode.viewportFraction, visibleHeight > 0 else { return 0 }
+        return visibleHeight * max(fraction, 1 - fraction)
+    }
+
+    /// Pad the text container for `mode` and scroll the caret into its band.
+    /// Pass the host's normal text-container inset; `.off` restores it.
     public static func apply(
         mode: MarkdownTypewriterMode,
         to textView: NSTextView,
-        baseInsets: NSEdgeInsets
+        baseTextInset: NSSize
     ) {
-        guard let scrollView = textView.enclosingScrollView else { return }
-        scrollView.automaticallyAdjustsContentInsets = false
+        guard textView.enclosingScrollView != nil else { return }
+        guard mode != .off else {
+            textView.textContainerInset = baseTextInset
+            return
+        }
+        guard let scrollView = textView.enclosingScrollView,
+              let fraction = mode.viewportFraction else { return }
         let visibleHeight = scrollView.contentView.bounds.height
-        scrollView.contentInsets = contentInsets(
-            for: mode,
-            visibleHeight: visibleHeight,
-            base: baseInsets
-        )
-        guard let fraction = mode.viewportFraction else { return }
+        guard visibleHeight > 1 else { return }
+        let pad = verticalPadding(for: mode, visibleHeight: visibleHeight)
+        let next = NSSize(width: baseTextInset.width, height: max(baseTextInset.height, pad))
+        if abs(textView.textContainerInset.width - next.width) > 0.5
+            || abs(textView.textContainerInset.height - next.height) > 0.5 {
+            textView.textContainerInset = next
+        }
         scrollCaretLine(in: textView, fraction: fraction)
     }
 }

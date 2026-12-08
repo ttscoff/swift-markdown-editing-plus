@@ -52,6 +52,10 @@ struct MarkdownEditorView: NSViewRepresentable {
         // Theme before markdown config so highlight refresh sees the face.
         DemoPreferences.shared.editorTheme.apply(to: textView, scrollView: scrollView)
         context.coordinator.appliedTheme = DemoPreferences.shared.editorTheme
+        if let url = Bundle.module.url(forResource: "syntax-theme", withExtension: "json"),
+           let colors = try? MarkdownSyntaxHighlighter.Colors(themeFile: url) {
+            textView.markdownController.syntaxColors = colors
+        }
         // Configure after the text view is in a scroll view so line numbers can install.
         textView.markdownConfiguration = config
         textView.markdownController.focusMode = DemoPreferences.shared.focusMode

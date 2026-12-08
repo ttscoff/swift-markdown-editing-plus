@@ -21,8 +21,19 @@ public final class MarkdownEditingController: NSObject {
     private var invisibles: InvisiblesHighlighter?
     private var focusHighlighter: FocusModeHighlighter?
     private var lineNumberRuler: LineNumberRulerView?
-    private var typewriterBaseInsets: NSEdgeInsets?
-    private var typewriterBoundsObserver: NSObjectProtocol?
+    /// Text-container inset to restore when typewriter mode turns off.
+    private var typewriterBaseTextInset: NSSize?
+    private var typewriterFrameObserver: NSObjectProtocol?
+
+    /// Syntax palette. Assign this, or load `MarkdownSyntaxHighlighter.Colors(themeFile:)`,
+    /// to recolor headings, emphasis, code, links, quotes, lists, and fences.
+    public var syntaxColors: MarkdownSyntaxHighlighter.Colors = .default {
+        didSet {
+            guard oldValue != syntaxColors else { return }
+            highlighter?.colors = syntaxColors
+            scheduleHighlight()
+        }
+    }
 
     /// Stable editor face for syntax presentation (heading sizes, plain runs).
     /// Set this when the host changes the text view’s theme font so caret position
@@ -46,7 +57,7 @@ public final class MarkdownEditingController: NSObject {
     public var typewriterMode: MarkdownTypewriterMode = .off {
         didSet {
             guard oldValue != typewriterMode else { return }
-            installTypewriterBoundsObserverIfNeeded()
+            installTypewriterFrameObserverIfNeeded()
             applyTypewriterScrolling()
         }
     }
@@ -72,8 +83,8 @@ public final class MarkdownEditingController: NSObject {
         if let textDidChangeObserver {
             NotificationCenter.default.removeObserver(textDidChangeObserver)
         }
-        if let typewriterBoundsObserver {
-            NotificationCenter.default.removeObserver(typewriterBoundsObserver)
+        if let typewriterFrameObserver {
+            NotificationCenter.default.removeObserver(typewriterFrameObserver)
         }
     }
 
@@ -93,11 +104,11 @@ public final class MarkdownEditingController: NSObject {
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.scheduleHighlight()
-                self?.applyTypewriterScrolling()
+                self?.scrollTypewriterCaretIfNeeded()
             }
         }
         scheduleHighlight()
-        installTypewriterBoundsObserverIfNeeded()
+        installTypewriterFrameObserverIfNeeded()
         applyTypewriterScrolling()
     }
 
@@ -593,50 +604,50 @@ public final class MarkdownEditingController: NSObject {
         }
     }
 
-    private func installTypewriterBoundsObserverIfNeeded() {
-        guard typewriterMode != .off,
-              let scrollView = textView?.enclosingScrollView else { return }
-        if typewriterBoundsObserver != nil { return }
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        typewriterBoundsObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification,
-            object: scrollView.contentView,
+    private func installTypewriterFrameObserverIfNeeded() {
+        if typewriterMode == .off {
+            if let typewriterFrameObserver {
+                NotificationCenter.default.removeObserver(typewriterFrameObserver)
+                self.typewriterFrameObserver = nil
+            }
+            return
+        }
+        guard let clip = textView?.enclosingScrollView?.contentView else { return }
+        if typewriterFrameObserver != nil { return }
+        // Frame, not bounds: scrolling changes bounds and must not reapply padding.
+        clip.postsFrameChangedNotifications = true
+        typewriterFrameObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification,
+            object: clip,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                // Recompute padding when the viewport is resized; avoid feedback
-                // loops by only adjusting insets when height-driven padding drifts.
-                self?.applyTypewriterScrolling(scrollCaret: false)
+                self?.applyTypewriterScrolling()
             }
         }
     }
 
-    private func applyTypewriterScrolling(scrollCaret: Bool = true) {
+    /// Recompute typewriter padding after the text view joins a window.
+    func refreshTypewriterScrolling() {
+        installTypewriterFrameObserverIfNeeded()
+        applyTypewriterScrolling()
+    }
+
+    private func applyTypewriterScrolling() {
         guard let textView else { return }
-        guard let scrollView = textView.enclosingScrollView else { return }
-
+        if typewriterBaseTextInset == nil {
+            typewriterBaseTextInset = textView.textContainerInset
+        }
+        let base = typewriterBaseTextInset ?? textView.textContainerInset
+        TypewriterScrolling.apply(mode: typewriterMode, to: textView, baseTextInset: base)
         if typewriterMode == .off {
-            if let base = typewriterBaseInsets {
-                scrollView.contentInsets = base
-                typewriterBaseInsets = nil
-            }
-            return
+            typewriterBaseTextInset = nil
         }
+    }
 
-        if typewriterBaseInsets == nil {
-            typewriterBaseInsets = scrollView.contentInsets
-        }
-        let base = typewriterBaseInsets ?? .init()
-        scrollView.automaticallyAdjustsContentInsets = false
-        let visibleHeight = scrollView.contentView.bounds.height
-        scrollView.contentInsets = TypewriterScrolling.contentInsets(
-            for: typewriterMode,
-            visibleHeight: visibleHeight,
-            base: base
-        )
-        if scrollCaret, let fraction = typewriterMode.viewportFraction {
-            TypewriterScrolling.scrollCaretLine(in: textView, fraction: fraction)
-        }
+    private func scrollTypewriterCaretIfNeeded() {
+        guard let textView, let fraction = typewriterMode.viewportFraction else { return }
+        TypewriterScrolling.scrollCaretLine(in: textView, fraction: fraction)
     }
 
     private func resetSemanticSelection() {
@@ -726,6 +737,7 @@ public final class MarkdownEditingController: NSObject {
             if highlighter == nil {
                 highlighter = MarkdownSyntaxHighlighter()
             }
+            highlighter?.colors = syntaxColors
             highlighter?.presentationBaseFont = presentationBaseFont ?? textView.font
             if invisibles == nil {
                 invisibles = InvisiblesHighlighter()

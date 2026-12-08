@@ -143,9 +143,13 @@ public enum MarkdownSyntaxSpans {
 /// the document face when the caret sits in a heading.
 @MainActor
 public final class MarkdownSyntaxHighlighter {
-    public struct Colors: Sendable {
+    public struct Colors: Sendable, Equatable {
         public var heading: NSColor
         public var emphasis: NSColor
+        /// Marker color for `**` / `_` spans. Inner bold text uses `bold`.
+        public var bold: NSColor
+        /// Inner italic text. Emphasis markers on that span still use `emphasis`.
+        public var italic: NSColor
         public var code: NSColor
         public var link: NSColor
         public var quote: NSColor
@@ -169,10 +173,14 @@ public final class MarkdownSyntaxHighlighter {
             link: NSColor,
             quote: NSColor,
             list: NSColor,
-            fence: NSColor
+            fence: NSColor,
+            bold: NSColor? = nil,
+            italic: NSColor? = nil
         ) {
             self.heading = heading
             self.emphasis = emphasis
+            self.bold = bold ?? emphasis
+            self.italic = italic ?? emphasis
             self.code = code
             self.link = link
             self.quote = quote
@@ -255,7 +263,9 @@ public final class MarkdownSyntaxHighlighter {
         case .quote: return colors.quote
         case .list: return colors.list
         case .code: return colors.code
-        case .emphasis, .bold, .italic: return colors.emphasis
+        case .emphasis: return colors.emphasis
+        case .bold: return colors.bold
+        case .italic: return colors.italic
         case .link: return colors.link
         case .fence: return colors.fence
         }

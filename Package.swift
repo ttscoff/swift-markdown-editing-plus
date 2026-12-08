@@ -24,7 +24,10 @@ let package = Package(
         .executableTarget(
             name: "MarkdownEditingDemo",
             dependencies: ["MarkdownEditing"],
-            path: "Demo"
+            path: "Demo",
+            resources: [
+                .copy("syntax-theme.json")
+            ]
         ),
         .testTarget(
             name: "MarkdownEditingTests",

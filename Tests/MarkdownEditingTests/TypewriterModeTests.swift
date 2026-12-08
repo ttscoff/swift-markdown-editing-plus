@@ -27,6 +27,12 @@ final class TypewriterModeTests: XCTestCase {
         XCTAssertEqual(insets.bottom, 320, accuracy: 0.01) // 80%
     }
 
+    func testVerticalPaddingStaysInsideTheTextView() {
+        XCTAssertEqual(TypewriterScrolling.verticalPadding(for: .middle, visibleHeight: 400), 200, accuracy: 0.01)
+        XCTAssertEqual(TypewriterScrolling.verticalPadding(for: .top, visibleHeight: 400), 320, accuracy: 0.01)
+        XCTAssertEqual(TypewriterScrolling.verticalPadding(for: .off, visibleHeight: 400), 0, accuracy: 0.01)
+    }
+
     func testContentInsetsOffRestoresBase() {
         let base = NSEdgeInsets(top: 5, left: 0, bottom: 5, right: 0)
         let insets = TypewriterScrolling.contentInsets(for: .off, visibleHeight: 400, base: base)

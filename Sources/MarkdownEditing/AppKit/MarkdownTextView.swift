@@ -50,10 +50,27 @@ open class MarkdownTextView: NSTextView {
     open override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil {
+            enclosingScrollView?.contentView.documentCursor = .iBeam
+            markdownController.refreshTypewriterScrolling()
             installFunctionKeyMonitor()
         } else {
             removeFunctionKeyMonitor()
         }
+    }
+
+    open override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(bounds, cursor: .iBeam)
+    }
+
+    open override func layout() {
+        super.layout()
+        guard let clip = enclosingScrollView?.contentView else { return }
+        let height = clip.bounds.height
+        // Short documents must still fill the viewport, or the area under the
+        // last line is the clip view and the cursor stays an arrow.
+        guard height > 1, frame.height + 1 < height, abs(minSize.height - height) > 1 else { return }
+        minSize = NSSize(width: minSize.width, height: height)
     }
 
     private func installFunctionKeyMonitor() {
@@ -222,6 +239,9 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func mouseDown(with event: NSEvent) {
+        if window?.firstResponder !== self {
+            window?.makeFirstResponder(self)
+        }
         if let charIndex = characterIndexForMouseEvent(event),
            markdownController.handleMouseDown(at: charIndex) {
             return

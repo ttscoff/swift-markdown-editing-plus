@@ -25,6 +25,9 @@ struct DemoSettingsView: View {
                 Text(prefs.editorTheme.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("Syntax colors are Demo/syntax-theme.json. Use a hex color or a system color name. This picker changes the font, background, and line height.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Focus mode") {

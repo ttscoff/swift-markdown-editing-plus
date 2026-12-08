@@ -17,7 +17,7 @@ A small macOS app with open/save and every feature enabled:
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for how a host themes the text view. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/syntax-theme.json` for syntax colors. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
@@ -236,6 +236,33 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 - **`tabIndentsListItems`** (default on) — Tab / Shift-Tab anywhere on a list item (or its indented continuation) indents / outdents that line instead of inserting a tab. Turn off if you want literal tabs inside list text.
 - **`listContinuation`** — Return continues list markers; indented body lines under a list keep their indent on Return. Blank or whitespace-only lines do **not** inherit indent (next line starts at column 0). Empty markers (`- `, `> `, `## `) clean up when `emptyItemCleanup` / `headerContinuation` are on.
 
+## Syntax colors
+
+Highlight colors live in one JSON object. Missing keys keep the built-in system colors. `bold` and `italic` follow `emphasis` when you set `emphasis` and leave them out. Unknown keys are ignored. Every heading level shares `heading`. Inline code and fenced code bodies share `code`. `fence` colors the opening and closing fence lines.
+
+Hex values are fixed sRGB (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, with or without `#`). Names are dynamic system colors, so they still follow light and dark mode: `systemBlue`, `systemBrown`, `systemCyan`, `systemGray`, `systemGreen`, `systemIndigo`, `systemMint`, `systemOrange`, `systemPink`, `systemPurple`, `systemRed`, `systemTeal`, `systemYellow`, `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `textColor`, `textBackgroundColor`, `controlTextColor`, `black`, `white`.
+
+```json
+{
+  "heading": "#3B6FE0",
+  "emphasis": "systemPurple",
+  "bold": "#5B21B6",
+  "italic": "#7C3AED",
+  "code": "systemPink",
+  "link": "systemTeal",
+  "quote": "secondaryLabelColor",
+  "list": "systemOrange",
+  "fence": "#8B5E3C"
+}
+```
+
+```swift
+let url = Bundle.main.url(forResource: "syntax-theme", withExtension: "json")!
+textView.markdown.syntaxColors = try MarkdownSyntaxHighlighter.Colors(themeFile: url)
+```
+
+`Colors(themeJSON:)` reads `Data` the same way. The demo loads `Demo/syntax-theme.json`. Paper, Mono, and Modern still only change the font, background, body text, and line height.
+
 Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font — this needs `isRichText = true` (plain-text views use a single document font). Set `markdownController.presentationBaseFont` when you change the editor face (see the demo themes) so the caret in an H1 cannot become the document-wide size. `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
 
 Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar.
@@ -248,7 +275,7 @@ Reimplemented from public behavior and written specs — **not** copied from GPL
 - **nvALT** — task checkboxes, Tab magic-link completion, reference completion, optional `{ }` / `==` / `~~` wraps
 - **nvUltra / SmartText public API** — table and header newline, critic-markup wrap/accept/reject, cleanup commands
 
-Not included: live preview, Markdown processors, `nvalt://` wiki link attributes, find-bar UI, themes, or change-tracking as document storage.
+Not included: live preview, Markdown processors, `nvalt://` wiki link attributes, find-bar UI, or change-tracking as document storage. Syntax colors load from JSON. Font, background, and line height stay with the host.
 
 ## License
 
