@@ -23,18 +23,66 @@ If a previous run is still sitting in the background with no window, quit it fro
 
 ### Notable shortcuts
 
+Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) unless the related feature flag is off. CriticMarkup and cleanup expose actions but have no default keys — wire those from your own menus.
+
 | Shortcut | Behavior |
 |----------|----------|
-| ⌘B / ⌘I / ⌘K | Toggle bold / italic / insert link |
+| ⌘B / ⌘I / ⌘K | Toggle bold / italic / insert Markdown link |
 | Tab | Outside lists: insert a tab or soft-tab spaces. On a list item (with `tabIndentsListItems`): indent the item. Soft tabs follow `style.indentMode` / `softTabs`. |
 | ⇧Tab | Outdent the current line / list item |
+| ⌃⌘→ / ⌃⌘← | Indent / outdent (same handlers as Tab / ⇧Tab) |
 | ⌘↩ | Plain newline at end of paragraph (skips list/quote/heading continuation) |
 | ⇧⌘↩ | Blank line above the current paragraph |
 | Return on a list / quote / fence | At end: continue or pair markers. Mid-line: split at the caret (lists/quotes get a new marker). Indented continuation lines keep their indent; blank or whitespace-only lines start the next line at column 0. |
+| ⇧⌘L | Cycle list marker (`-` / `*` / `+` / ordered / task, per style) |
+| ⌥⌘= or ⌥⌘+ | Increase ATX heading level |
+| ⌥⌘- | Decrease ATX heading level |
+| ⌥⌘T | Toggle task checkbox on the current list line |
+| ⌃⌘↑ / ⌃⌘↓ | Move current block (paragraph) up / down |
+| ⌥⌘↑ / ⌥⌘↓ | Expand / shrink semantic selection |
 | F6 or ⌃⌘R | Magic reference link |
 | F7 or ⌃⌘F | Magic footnote |
+
+Demo-only (menus / toolbar, not library keybindings):
+
+| Shortcut | Behavior |
+|----------|----------|
 | ⇧⌘0 / 1 / 2 | Focus mode: Off / Sentence / Paragraph |
 | Typewriter menu / toolbar | Keep caret line at top (20%), middle, or bottom (20%) |
+
+### Changing shortcuts
+
+There is no keybinding map API — combos are hardcoded in `handleKeyDown`. Remap by **not relying on that map** and calling the public actions yourself.
+
+**Disable a shortcut:** turn off its feature flag (e.g. `config.set(.headingLevel, enabled: false)`). `handleKeyDown` still sees the key, but `handleCommand` no-ops and returns `false`, so the event falls through.
+
+**Use your own keys (recommended):** skip `handleKeyDown` (or only call it for keys you still want). Keep forwarding `insertText` / `insertNewline` / `insertTab` / paste. Bind menus or your own `keyDown` to the `MarkdownTextView` selectors — `markdownIncreaseHeading:`, `markdownMoveBlockUp:`, `markdownMagicReference:`, and so on — or call `controller.handleCommand(_:)` with those selectors.
+
+```swift
+// NSMenuItem with your key equivalent → public action on the text view
+let item = NSMenuItem(
+    title: "Increase Heading",
+    action: #selector(MarkdownTextView.markdownIncreaseHeading(_:)),
+    keyEquivalent: "="
+)
+item.keyEquivalentModifierMask = [.command, .option]
+item.target = textView
+
+// Or from a custom keyDown — handle your chord, skip handleKeyDown for it
+override func keyDown(with event: NSEvent) {
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if flags.contains(.command), flags.contains(.shift),
+       event.charactersIgnoringModifiers?.lowercased() == "h" {
+        _ = markdown.handleCommand(#selector(MarkdownTextView.markdownIncreaseHeading(_:)))
+        return
+    }
+    // Omit handleKeyDown if you want zero built-in chords;
+    // otherwise: if markdown.handleKeyDown(event) { return }
+    super.keyDown(with: event)
+}
+```
+
+With drop-in `MarkdownTextView`, override `keyDown(with:)` the same way (it calls `handleKeyDown` by default). Typing behaviors (Return continuation, Tab indent, pairing) stay on `insertNewline` / `insertTab` / `insertText` and are unaffected.
 
 ## Install
 
