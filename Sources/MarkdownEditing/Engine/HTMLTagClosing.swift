@@ -48,6 +48,7 @@ public enum HTMLTagClosing {
         case hideRest
         case notATag
         /// Keep walking here. The quoted interior of an unfinished tag stays unscanned.
+        /// Also the start of a comment, code span, or fence that is not part of the tag.
         case resume(Int)
     }
 
@@ -141,7 +142,7 @@ public enum HTMLTagClosing {
             }
 
             if ns.character(atUTF16Offset: i) == "<" {
-                switch parseTag(at: i, ns: ns, limit: limit) {
+                switch parseTag(at: i, ns: ns, limit: limit, text: text) {
                 case .tag(let kind, let tagEnd):
                     apply(kind, to: &result)
                     i = tagEnd
@@ -183,7 +184,7 @@ public enum HTMLTagClosing {
         }
     }
 
-    private static func parseTag(at start: Int, ns: NSString, limit: Int) -> TagParse {
+    private static func parseTag(at start: Int, ns: NSString, limit: Int, text: String) -> TagParse {
         var j = start + 1
         guard j < limit, let first = ns.character(atUTF16Offset: j) else { return .notATag }
 
@@ -217,6 +218,10 @@ public enum HTMLTagClosing {
                     }
                     j += 1
                     continue
+                }
+                // An unquoted comment, code span, or fence is not part of the declaration.
+                if let region = nonTagRegion(at: j, ns: ns, text: text) {
+                    return .resume(region)
                 }
                 if c == "\"" || c == "'" {
                     quote = c
@@ -261,6 +266,10 @@ public enum HTMLTagClosing {
                 j += 1
                 continue
             }
+            // An unquoted comment, code span, or fence is not part of the tag.
+            if let region = nonTagRegion(at: j, ns: ns, text: text) {
+                return .resume(region)
+            }
             if c == "\"" || c == "'" {
                 quote = c
                 j += 1
@@ -275,6 +284,19 @@ public enum HTMLTagClosing {
         }
         // The attribute list reached the caret with no unquoted `>`.
         return resultAtCaret(openQuote: quote, closedQuoteEnd: closedQuoteEnd)
+    }
+
+    /// Call only while no attribute quote is open.
+    /// An unquoted `<!--`, backtick run, or fence line is not part of the tag.
+    /// The walk resumes here, so a quote or `>` inside that region cannot end the tag
+    /// or move the resume point. While a quote is open, those characters stay literal.
+    private static func nonTagRegion(at index: Int, ns: NSString, text: String) -> Int? {
+        if match("<!--", at: index, ns: ns) { return index }
+        if atLineStart(index, ns: ns), fenceMarkerCharacter(at: index, text: text) != nil {
+            return index
+        }
+        if ns.character(atUTF16Offset: index) == "`" { return index }
+        return nil
     }
 
     /// An attribute or `<!` / `<?` loop hit the caret before an unquoted `>`.

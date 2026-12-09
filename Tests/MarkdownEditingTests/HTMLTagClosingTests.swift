@@ -131,6 +131,20 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertNil(open("<section><p title=\"x\" " + "`he|llo" + "`"))
     }
 
+    func testCaretInCommentCodeSpanOrFenceAfterUnfinishedTag() {
+        let tick = "`"
+        let fence = String(repeating: "`", count: 3)
+        XCTAssertNil(open("<section><p title=\"x\" <!-- TODO: \"fix\"|"))
+        XCTAssertNil(open("<section><p <!-- TODO: \"fix\"|"))
+        XCTAssertNil(open("<section><p title=\"x\" " + tick + "say \"hi\"|" + tick))
+        XCTAssertNil(open("<section><p title=\"x\"\n" + fence + "\nsay \"hi\"|\n" + fence))
+        XCTAssertNil(open("<section><p title=\"x\" <!-- todo>|"))
+        XCTAssertNil(open("<section><p <!-- todo>|"))
+        XCTAssertNil(open("<section><p title=\"x\" <!-- todo> still|"))
+        XCTAssertNil(open("<section><!DOCTYPE <!-- TODO: \"fix\"|"))
+        XCTAssertNil(open("<section><?xml <!-- TODO: \"fix\"|"))
+    }
+
     func testCodeSpanEdgesHideOuterTags() {
         let tick = "`"
         XCTAssertNil(open("<section>" + tick + "|<div>" + tick))
