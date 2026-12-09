@@ -215,4 +215,91 @@ final class MultiCursorTests: XCTestCase {
         XCTAssertTrue(change.replacements.isEmpty)
         XCTAssertEqual(change.cursors[0].range.location, 5)
     }
+
+    func testMoveLeftCollapsesSelectionWithoutStepping() {
+        let cursors = [MultiCursor(range: NSRange(location: 1, length: 3))]
+        let result = MultiCursorEngine.moveLeft(cursors: cursors, primaryIndex: 0, in: "abcdef")
+        XCTAssertEqual(result.cursors[0].range, NSRange(location: 1, length: 0))
+    }
+
+    func testMoveLeftOnCaretStepsOneGrapheme() {
+        let text = "A👍"
+        let loc = (text as NSString).length
+        let result = MultiCursorEngine.moveLeft(
+            cursors: [MultiCursor(range: NSRange(location: loc, length: 0))],
+            primaryIndex: 0,
+            in: text
+        )
+        XCTAssertEqual(result.cursors[0].range.location, 1)
+    }
+
+    func testMoveRightOnCaretAtEndStays() {
+        let result = MultiCursorEngine.moveRight(
+            cursors: [MultiCursor(range: NSRange(location: 5, length: 0))],
+            primaryIndex: 0,
+            in: "hello"
+        )
+        XCTAssertEqual(result.cursors[0].range.location, 5)
+    }
+
+    func testMoveWordRight() {
+        let result = MultiCursorEngine.moveWordRight(
+            cursors: [MultiCursor(range: NSRange(location: 0, length: 0))],
+            primaryIndex: 0,
+            in: "hello world"
+        )
+        XCTAssertEqual(result.cursors[0].range.location, 5)
+    }
+
+    func testMoveToLineEdges() {
+        let text = "ab\ncd"
+        let start = MultiCursorEngine.moveToLineStart(
+            cursors: [MultiCursor(range: NSRange(location: 4, length: 0))],
+            primaryIndex: 0,
+            in: text
+        )
+        XCTAssertEqual(start.cursors[0].range.location, 3)
+        let end = MultiCursorEngine.moveToLineEnd(
+            cursors: [MultiCursor(range: NSRange(location: 0, length: 2))],
+            primaryIndex: 0,
+            in: text
+        )
+        XCTAssertEqual(end.cursors[0].range, NSRange(location: 2, length: 0))
+    }
+
+    func testDocumentEdgeMerges() {
+        let result = MultiCursorEngine.moveToDocumentEdge(
+            cursors: [
+                MultiCursor(range: NSRange(location: 1, length: 0)),
+                MultiCursor(range: NSRange(location: 4, length: 0))
+            ],
+            primaryIndex: 1,
+            in: "hello",
+            start: true
+        )
+        XCTAssertEqual(result.cursors.count, 1)
+        XCTAssertEqual(result.cursors[0].range.location, 0)
+    }
+
+    func testPlacingCaretsKeepsPreferredX() {
+        let result = MultiCursorEngine.placingCarets(
+            [MultiCursor(range: NSRange(location: 0, length: 0), preferredX: 12)],
+            primaryIndex: 0,
+            at: [3],
+            in: "hello",
+            keepPreferredX: true
+        )
+        XCTAssertEqual(result.cursors[0].range.location, 3)
+        XCTAssertEqual(result.cursors[0].preferredX, 12)
+    }
+
+    func testMoveToLineEndOnEmptyStringStaysAtZero() {
+        let result = MultiCursorEngine.moveToLineEnd(
+            cursors: [MultiCursor(range: NSRange(location: 0, length: 0))],
+            primaryIndex: 0,
+            in: ""
+        )
+        XCTAssertEqual(result.cursors, [MultiCursor(range: NSRange(location: 0, length: 0))])
+        XCTAssertEqual(result.primaryIndex, 0)
+    }
 }

@@ -364,6 +364,113 @@ public enum MultiCursorEngine {
         }
         return words.first(where: { $0.location >= location }).map(NSMaxRange)
     }
+
+    public static func moveLeft(cursors: [MultiCursor], primaryIndex: Int, in text: String) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        step(cursors, primaryIndex: primaryIndex, in: text, edge: .start) { loc, ns in
+            guard loc > 0 else { return loc }
+            return ns.rangeOfComposedCharacterSequence(at: loc - 1).location
+        }
+    }
+
+    public static func moveRight(cursors: [MultiCursor], primaryIndex: Int, in text: String) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        step(cursors, primaryIndex: primaryIndex, in: text, edge: .end) { loc, ns in
+            guard loc < ns.length else { return loc }
+            return NSMaxRange(ns.rangeOfComposedCharacterSequence(at: loc))
+        }
+    }
+
+    public static func moveWordLeft(cursors: [MultiCursor], primaryIndex: Int, in text: String) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        step(cursors, primaryIndex: primaryIndex, in: text, edge: .start) { loc, _ in
+            wordDeleteStart(before: loc, in: text) ?? loc
+        }
+    }
+
+    public static func moveWordRight(cursors: [MultiCursor], primaryIndex: Int, in text: String) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        step(cursors, primaryIndex: primaryIndex, in: text, edge: .end) { loc, _ in
+            wordDeleteEnd(after: loc, in: text) ?? loc
+        }
+    }
+
+    public static func moveToLineStart(cursors: [MultiCursor], primaryIndex: Int, in text: String) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        let ns = text as NSString
+        let destinations = cursors.map { cursor -> Int in
+            let line = ns.lineRange(for: NSRange(location: min(cursor.range.location, ns.length), length: 0))
+            return contentRange(of: line, in: ns).location
+        }
+        return placingCarets(cursors, primaryIndex: primaryIndex, at: destinations, in: text, keepPreferredX: false)
+    }
+
+    public static func moveToLineEnd(cursors: [MultiCursor], primaryIndex: Int, in text: String) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        let ns = text as NSString
+        // An empty string has no character to probe. Return a caret at 0 before lineRange/contentRange call character(at:).
+        guard ns.length > 0 else {
+            return placingCarets(
+                cursors,
+                primaryIndex: primaryIndex,
+                at: Array(repeating: 0, count: cursors.count),
+                in: text,
+                keepPreferredX: false
+            )
+        }
+        let destinations = cursors.map { cursor -> Int in
+            let probe = min(NSMaxRange(cursor.range), ns.length)
+            let line = ns.lineRange(for: NSRange(location: min(probe, ns.length - 1), length: 0))
+            return NSMaxRange(contentRange(of: line, in: ns))
+        }
+        return placingCarets(cursors, primaryIndex: primaryIndex, at: destinations, in: text, keepPreferredX: false)
+    }
+
+    public static func moveToDocumentEdge(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String,
+        start: Bool
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        let dest = start ? 0 : (text as NSString).length
+        return placingCarets(
+            cursors,
+            primaryIndex: primaryIndex,
+            at: Array(repeating: dest, count: cursors.count),
+            in: text,
+            keepPreferredX: false
+        )
+    }
+
+    public static func placingCarets(
+        _ cursors: [MultiCursor],
+        primaryIndex: Int,
+        at destinations: [Int],
+        in text: String,
+        keepPreferredX: Bool
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        let length = (text as NSString).length
+        let next = zip(cursors, destinations).map { cursor, dest in
+            let loc = min(max(0, dest), length)
+            return MultiCursor(range: NSRange(location: loc, length: 0), preferredX: keepPreferredX ? cursor.preferredX : nil)
+        }
+        return normalized(next, primaryIndex: primaryIndex, in: text)
+    }
+
+    private enum CollapseEdge { case start, end }
+
+    private static func step(
+        _ cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String,
+        edge: CollapseEdge,
+        advance: (Int, NSString) -> Int
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        let ns = text as NSString
+        let next = cursors.map { cursor -> MultiCursor in
+            if cursor.range.length > 0 {
+                let loc = edge == .start ? cursor.range.location : NSMaxRange(cursor.range)
+                return MultiCursor(range: NSRange(location: loc, length: 0))
+            }
+            let loc = advance(cursor.range.location, ns)
+            return MultiCursor(range: NSRange(location: loc, length: 0))
+        }
+        return normalized(next, primaryIndex: primaryIndex, in: text)
+    }
 }
 
 public struct MultiCursorChange: Equatable, Sendable {
