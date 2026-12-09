@@ -18,6 +18,7 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case tabIndentsListItems
     case headerContinuation
     case tableRowContinuation
+    case multipleCursors
 
     // Clipboard and shortcuts
     case smartURLPaste
@@ -88,7 +89,8 @@ extension MarkdownEditingFeature {
              .cleanupTables,
              .cleanupSmartTypography,
              .headerContinuation,
-             .tableRowContinuation:
+             .tableRowContinuation,
+             .multipleCursors:
             return true
         case .bracePairing,
              .highlightWrap,
