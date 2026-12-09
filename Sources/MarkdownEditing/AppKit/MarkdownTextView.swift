@@ -364,6 +364,17 @@ open class MarkdownTextView: NSTextView {
         }
     }
 
+    open override func setSelectedRanges(
+        _ ranges: [NSValue],
+        affinity: NSSelectionAffinity,
+        stillSelecting stillSelectingFlag: Bool
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        if !stillSelectingFlag {
+            markdownController.selectionChanged()
+        }
+    }
+
     private func acceptsImageDrop(_ sender: NSDraggingInfo) -> Bool {
         guard markdownConfiguration.isEnabled(.imageDrop) else { return false }
         return Self.fileURLs(from: sender.draggingPasteboard).contains(where: ImageDrop.isImageFile)

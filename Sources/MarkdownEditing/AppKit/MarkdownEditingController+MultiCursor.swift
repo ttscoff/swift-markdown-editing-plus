@@ -32,6 +32,7 @@ final class MultiCursorBurst {
 
 extension MarkdownEditingController {
     public var multiCursorRanges: [NSRange] {
+        dropStoredCaretsIfDisabled()
         guard multiCursor.count >= 2 else { return [] }
         return multiCursor.map(\.range)
     }
@@ -41,7 +42,16 @@ extension MarkdownEditingController {
     }
 
     public func multiCursorIsActive() -> Bool {
-        enabled(.multipleCursors) && multiCursor.count >= 2
+        dropStoredCaretsIfDisabled()
+        return enabled(.multipleCursors) && multiCursor.count >= 2
+    }
+
+    // Flag off: drop stored carets the first time the session is observed.
+    private func dropStoredCaretsIfDisabled() {
+        guard !enabled(.multipleCursors), multiCursor.count >= 2 else { return }
+        endMultiCursorBurst()
+        multiCursor = []
+        multiCursorPrimary = 0
     }
 
     @discardableResult

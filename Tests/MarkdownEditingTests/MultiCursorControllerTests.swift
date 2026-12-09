@@ -122,4 +122,29 @@ final class MultiCursorControllerTests: XCTestCase {
         XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
         XCTAssertEqual(harness.textView.string, "alpha\nbeta\t")
     }
+
+    func testSetSelectedRangesClearsCaretsAndKeepsCallerRange() {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.controller.splitSelectionIntoLines())
+        let caller = NSRange(location: 0, length: 0)
+        harness.textView.setSelectedRanges(
+            [NSValue(range: caller)],
+            affinity: .downstream,
+            stillSelecting: false
+        )
+        XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
+        XCTAssertEqual(harness.textView.selectedRange(), caller)
+    }
+
+    func testDisablingMultipleCursorsDropsStoredCarets() {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.controller.splitSelectionIntoLines())
+        let primary = harness.textView.selectedRange()
+        harness.controller.configuration.set(.multipleCursors, enabled: false)
+        XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
+        XCTAssertFalse(harness.controller.multiCursorIsActive())
+        XCTAssertEqual(harness.textView.selectedRange(), primary)
+    }
 }
