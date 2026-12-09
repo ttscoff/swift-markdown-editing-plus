@@ -43,6 +43,16 @@ public struct CaretStyle: Sendable, Equatable {
     public var isSystemDefault: Bool {
         shape == .system && color == nil && motion == .blink
     }
+
+    public func settingCustomColor(_ enabled: Bool, fallback: CaretColor) -> CaretStyle {
+        var copy = self
+        if enabled {
+            if copy.color == nil { copy.color = fallback }
+        } else {
+            copy.color = nil
+        }
+        return copy
+    }
 }
 
 public struct CaretLayout: Sendable, Equatable {

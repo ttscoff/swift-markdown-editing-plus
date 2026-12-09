@@ -172,4 +172,17 @@ final class CaretStyleTests: XCTestCase {
         config.bindCaretStyle { CaretStyle(motion: .steady) }
         XCTAssertEqual(config.resolvedCaretStyle(), CaretStyle(motion: .steady))
     }
+
+    func testCustomColorToggle() {
+        var style = CaretStyle()
+        let fallback = CaretColor(red: 0.2, green: 0.3, blue: 0.4, alpha: 1)
+        style = style.settingCustomColor(true, fallback: fallback)
+        XCTAssertEqual(style.color, fallback)
+        style.color = CaretColor(red: 1, green: 0, blue: 0, alpha: 1)
+        style = style.settingCustomColor(true, fallback: fallback)
+        XCTAssertEqual(style.color, CaretColor(red: 1, green: 0, blue: 0, alpha: 1))
+        style = style.settingCustomColor(false, fallback: fallback)
+        XCTAssertNil(style.color)
+        XCTAssertEqual(style.shape, .system)
+    }
 }
