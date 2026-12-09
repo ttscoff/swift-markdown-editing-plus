@@ -163,9 +163,22 @@ private struct ShortcutCaptureField: NSViewRepresentable {
                scalar.value >= 0xF700 && scalar.value <= 0xF8FF {
                 return nil
             }
-            let lowered = String(character).lowercased()
-            guard lowered.count == 1, let stored = lowered.first else { return nil }
-            return .character(stored)
+            // Inverse of MarkdownKeyChord.matchesCharacter on a US keyboard.
+            let shift = event.modifierFlags.contains(.shift)
+            let mapped: Character
+            switch character {
+            case "." where shift:
+                mapped = ">"
+            case "," where shift:
+                mapped = "<"
+            case "+":
+                mapped = "="
+            default:
+                let lowered = String(character).lowercased()
+                guard lowered.count == 1, let stored = lowered.first else { return nil }
+                mapped = stored
+            }
+            return .character(mapped)
         }
     }
 }
