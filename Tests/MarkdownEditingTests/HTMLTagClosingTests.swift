@@ -125,6 +125,12 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertEqual(open("<section><p title=\"<!--\"|"), "section")
     }
 
+    func testMarkupAfterAClosedOrAbsentQuoteStillRuns() {
+        XCTAssertNil(open("<section><p |<!-- comment -->"))
+        XCTAssertNil(open("<section><p title=\"x\"|<!-- comment -->"))
+        XCTAssertNil(open("<section><p title=\"x\" " + "`he|llo" + "`"))
+    }
+
     func testCodeSpanEdgesHideOuterTags() {
         let tick = "`"
         XCTAssertNil(open("<section>" + tick + "|<div>" + tick))

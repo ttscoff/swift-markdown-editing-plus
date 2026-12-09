@@ -47,6 +47,8 @@ public enum HTMLTagClosing {
         case tag(TagKind, end: Int)
         case hideRest
         case notATag
+        /// Keep walking here. The quoted interior of an unfinished tag stays unscanned.
+        case resume(Int)
     }
 
     private static func walk(_ text: String, ns: NSString, limit: Int) -> Walk {
@@ -148,6 +150,9 @@ public enum HTMLTagClosing {
                     return result
                 case .notATag:
                     break
+                case .resume(let index):
+                    i = index > i ? index : i + 1
+                    continue
                 }
             }
 
@@ -198,6 +203,7 @@ public enum HTMLTagClosing {
 
         if first == "!" || first == "?" {
             var quote: Character?
+            var closedQuoteEnd: Int?
             while j < limit {
                 guard let c = ns.character(atUTF16Offset: j) else {
                     // A nil scalar is one UTF-16 unit of a non-BMP character, not the end of the tag.
@@ -205,7 +211,10 @@ public enum HTMLTagClosing {
                     continue
                 }
                 if let q = quote {
-                    if c == q { quote = nil }
+                    if c == q {
+                        quote = nil
+                        closedQuoteEnd = j + 1
+                    }
                     j += 1
                     continue
                 }
@@ -219,9 +228,8 @@ public enum HTMLTagClosing {
                 }
                 j += 1
             }
-            // The declaration reached the caret with no unquoted `>`. Hide the rest so a
-            // quoted tag is not parsed again. Tags already open stay.
-            return .hideRest
+            // The declaration reached the caret with no unquoted `>`.
+            return resultAtCaret(openQuote: quote, closedQuoteEnd: closedQuoteEnd)
         }
         guard isNameStart(first) else { return .notATag }
         let name = readName(from: &j, first: first, ns: ns, limit: limit)
@@ -238,6 +246,7 @@ public enum HTMLTagClosing {
         guard next == " " || next == "\t" || next == "\n" || next == "\r" else { return .notATag }
 
         var quote: Character?
+        var closedQuoteEnd: Int?
         while j < limit {
             guard let c = ns.character(atUTF16Offset: j) else {
                 // A nil scalar is one UTF-16 unit of a non-BMP character, not the end of the tag.
@@ -245,7 +254,10 @@ public enum HTMLTagClosing {
                 continue
             }
             if let q = quote {
-                if c == q { quote = nil }
+                if c == q {
+                    quote = nil
+                    closedQuoteEnd = j + 1
+                }
                 j += 1
                 continue
             }
@@ -261,9 +273,17 @@ public enum HTMLTagClosing {
             }
             j += 1
         }
-        // The attribute list reached the caret with no unquoted `>`. Hide the rest so a
-        // quoted tag is not parsed again. Tags already open stay.
-        return .hideRest
+        // The attribute list reached the caret with no unquoted `>`.
+        return resultAtCaret(openQuote: quote, closedQuoteEnd: closedQuoteEnd)
+    }
+
+    /// An attribute or `<!` / `<?` loop hit the caret before an unquoted `>`.
+    /// An open quote hides the rest. A quote that already closed resumes just after it.
+    /// No quote at all is not a tag, so the walk can rescan.
+    private static func resultAtCaret(openQuote: Character?, closedQuoteEnd: Int?) -> TagParse {
+        if openQuote != nil { return .hideRest }
+        if let closedQuoteEnd { return .resume(closedQuoteEnd) }
+        return .notATag
     }
 
     private static func readName(from j: inout Int, first: Character, ns: NSString, limit: Int) -> String {
