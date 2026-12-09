@@ -261,6 +261,15 @@ final class ShortcutKeyTests: XCTestCase {
         XCTAssertEqual(harness.textView.string, "[alpha]()")
     }
 
+    func testOptionShiftCommandEqualsIncreasesAPlainLine() {
+        let harness = ShortcutHarness("hello")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(
+            event("=", flags: [.option, .command, .shift])
+        ))
+        XCTAssertEqual(harness.textView.string, "# hello")
+    }
+
     func testDeclinedCommandLeavesExtraCarets() {
         let harness = ShortcutHarness("alpha\nbeta")
         harness.textView.setSelectedRange(NSRange(location: 0, length: 10))

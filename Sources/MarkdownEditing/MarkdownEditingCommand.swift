@@ -59,7 +59,10 @@ public enum MarkdownEditingCommand: String, CaseIterable, Sendable {
         case .splitIntoLines:
             return [MarkdownKeyChord(key: .character("l"), modifiers: [.control, .shift])]
         case .increaseHeading:
-            return [MarkdownKeyChord(key: .character("="), modifiers: [.option, .command])]
+            return [
+                MarkdownKeyChord(key: .character("="), modifiers: [.option, .command]),
+                MarkdownKeyChord(key: .character("="), modifiers: [.option, .shift, .command])
+            ]
         case .decreaseHeading:
             return [MarkdownKeyChord(key: .character("-"), modifiers: [.option, .command])]
         case .increaseBlockquote:

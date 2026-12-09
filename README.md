@@ -23,7 +23,7 @@ If a previous run is still sitting in the background with no window, quit it fro
 
 ### Notable shortcuts
 
-Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) unless the related feature flag is off. CriticMarkup and cleanup expose actions but have no default keys — wire those from your own menus.
+Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) when the related feature is on and that chord is still assigned. CriticMarkup and cleanup expose actions but have no default keys — wire those from your own menus.
 
 These chords are the defaults. A host replaces or clears any of them on `MarkdownEditingConfiguration`.
 
@@ -59,37 +59,31 @@ Demo-only (menus / toolbar, not library keybindings):
 
 ### Changing shortcuts
 
-There is no keybinding map API — combos are hardcoded in `handleKeyDown`. Remap by **not relying on that map** and calling the public actions yourself.
-
-**Disable a shortcut:** turn off its feature flag (e.g. `config.set(.headingLevel, enabled: false)`). `handleKeyDown` still sees the key, but `handleCommand` no-ops and returns `false`, so the event falls through.
-
-**Use your own keys (recommended):** skip `handleKeyDown` (or only call it for keys you still want). Keep forwarding `insertText` / `insertNewline` / `insertTab` / paste. Bind menus or your own `keyDown` to the `MarkdownTextView` selectors — `markdownIncreaseHeading:`, `markdownMoveBlockUp:`, `markdownMagicReference:`, and so on — or call `controller.handleCommand(_:)` with those selectors.
+A host changes chords on `MarkdownEditingConfiguration`. `set` replaces the whole default set for that command. An override does not keep the chords it leaves off the list.
 
 ```swift
-// NSMenuItem with your key equivalent → public action on the text view
-let item = NSMenuItem(
-    title: "Increase Heading",
-    action: #selector(MarkdownTextView.markdownIncreaseHeading(_:)),
-    keyEquivalent: "="
-)
-item.keyEquivalentModifierMask = [.command, .option]
-item.target = textView
+config.set(.increaseHeading, shortcuts: [
+    MarkdownKeyChord(key: .character("="), modifiers: [.option, .command])
+])
+```
 
-// Or from a custom keyDown — handle your chord, skip handleKeyDown for it
-override func keyDown(with event: NSEvent) {
-    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-    if flags.contains(.command), flags.contains(.shift),
-       event.charactersIgnoringModifiers?.lowercased() == "h" {
-        _ = markdown.handleCommand(#selector(MarkdownTextView.markdownIncreaseHeading(_:)))
-        return
-    }
-    // Omit handleKeyDown if you want zero built-in chords;
-    // otherwise: if markdown.handleKeyDown(event) { return }
-    super.keyDown(with: event)
+`bind` a `UserDefaults` key. A missing key keeps the default. An empty string clears the command. The library does not register the default string.
+
+```swift
+config.bind(.splitIntoLines, key: "markdownEditing.shortcut.splitIntoLines")
+```
+
+Stored values use the chord storage form. One chord is `control+shift+l`. Several chords are comma-separated: `f6,control+command+r`. An empty string clears the command.
+
+`bind` a provider. The provider wins over the defaults key.
+
+```swift
+config.bind(.increaseHeading) {
+    [MarkdownKeyChord(key: .character("="), modifiers: [.option, .shift, .command])]
 }
 ```
 
-With drop-in `MarkdownTextView`, override `keyDown(with:)` the same way (it calls `handleKeyDown` by default). Typing behaviors (Return continuation, Tab indent, pairing) stay on `insertNewline` / `insertTab` / `insertText` and are unaffected.
+A host can still put `markdownIncreaseHeading:` and the other selectors on its own menu, or call `handleCommand`. Typing behavior (Return, Tab, pairing) stays out of this table.
 
 ## Multiple cursors
 
