@@ -95,6 +95,37 @@ public enum MultiCursorEngine {
         return pieces.isEmpty ? [NSRange(location: min(range.location, length), length: 0)] : pieces
     }
 
+    /// One caret per logical line overlapped by `selection`.
+    /// A zero-length selection returns that caret.
+    /// A line the selection only ends on (end == line start) is omitted.
+    public static func splitIntoLines(_ selection: NSRange, in text: String) -> [NSRange] {
+        let ns = text as NSString
+        let length = ns.length
+        let loc = min(max(0, selection.location), length)
+        let end = min(max(loc, NSMaxRange(selection)), length)
+        if selection.length == 0 || loc == end {
+            return [NSRange(location: loc, length: 0)]
+        }
+        var carets: [NSRange] = []
+        var cursor = loc
+        while cursor < end {
+            let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
+            let lineEnd = NSMaxRange(line)
+            let content = contentRange(of: line, in: ns)
+            let overlapStart = max(loc, content.location)
+            let overlapEnd = min(end, NSMaxRange(content))
+            if overlapStart < overlapEnd {
+                carets.append(NSRange(location: overlapEnd, length: 0))
+            } else if loc < lineEnd, end > content.location, NSMaxRange(content) <= end, loc <= NSMaxRange(content) {
+                // Overlaps this line only in the line break, or the line is empty.
+                carets.append(NSRange(location: NSMaxRange(content), length: 0))
+            }
+            if lineEnd <= cursor { break }
+            cursor = lineEnd
+        }
+        return carets.isEmpty ? [NSRange(location: loc, length: 0)] : carets
+    }
+
     static func contentRange(of line: NSRange, in ns: NSString) -> NSRange {
         var end = NSMaxRange(line)
         while end > line.location {

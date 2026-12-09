@@ -48,4 +48,67 @@ final class MultiCursorTests: XCTestCase {
         )
         XCTAssertEqual(pieces, [NSRange(location: 2, length: 0)])
     }
+
+    func testSplitPutsCaretAtEndOfEachSelectedLine() {
+        let text = "hello\nworld\n!"
+        let all = NSRange(location: 0, length: (text as NSString).length)
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(all, in: text),
+            [
+                NSRange(location: 5, length: 0),
+                NSRange(location: 11, length: 0),
+                NSRange(location: 13, length: 0)
+            ]
+        )
+    }
+
+    func testSplitIgnoresLineThatSelectionOnlyEndsOn() {
+        // "ab\ncd\nef" — select "ab\ncd\n" (length 6). "ef" starts at 6.
+        let text = "ab\ncd\nef"
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: 0, length: 6), in: text),
+            [
+                NSRange(location: 2, length: 0),
+                NSRange(location: 5, length: 0)
+            ]
+        )
+    }
+
+    func testSplitPartialFirstAndLastLine() {
+        // "hello\nworld" — from index 2 through index 8.
+        let text = "hello\nworld"
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: 2, length: 6), in: text),
+            [
+                NSRange(location: 5, length: 0),
+                NSRange(location: 8, length: 0)
+            ]
+        )
+    }
+
+    func testSplitEmptyLine() {
+        let text = "ab\n\ncd"
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: 0, length: (text as NSString).length), in: text),
+            [
+                NSRange(location: 2, length: 0),
+                NSRange(location: 3, length: 0),
+                NSRange(location: 6, length: 0)
+            ]
+        )
+    }
+
+    func testSplitOfCaretStaysOneCaret() {
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: 2, length: 0), in: "hello"),
+            [NSRange(location: 2, length: 0)]
+        )
+    }
+
+    func testSplitOfOnlyTheLineBreak() {
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: 2, length: 1), in: "ab\ncd"),
+            [NSRange(location: 2, length: 0)]
+        )
+    }
 }
