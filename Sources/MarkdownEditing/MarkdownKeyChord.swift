@@ -47,9 +47,11 @@ public struct MarkdownKeyChord: Equatable, Sendable {
         return symbols
     }
 
-    /// True when the event's device-independent modifiers equal `modifiers` and the key matches.
+    /// True when Command, Option, Control, and Shift match and the key matches.
+    /// Function, caps lock, and numeric pad are ignored.
     public func matches(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let chordFlags: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+        let flags = event.modifierFlags.intersection(chordFlags)
         guard flags == modifiers else { return false }
         return key.matches(event)
     }

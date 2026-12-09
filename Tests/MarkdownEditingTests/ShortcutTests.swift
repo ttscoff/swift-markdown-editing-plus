@@ -35,4 +35,35 @@ final class ShortcutTests: XCTestCase {
     func testDecodeRejectsGarbage() {
         XCTAssertNil(MarkdownKeyChord.decode("not a chord"))
     }
+
+    func testF6ChordIgnoresFunctionFlag() {
+        let chord = MarkdownKeyChord(key: .f6, modifiers: [])
+        let functionKey = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .function,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 97
+        )!
+        XCTAssertTrue(chord.matches(functionKey))
+
+        let commandKey = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 97
+        )!
+        XCTAssertFalse(chord.matches(commandKey))
+    }
 }
