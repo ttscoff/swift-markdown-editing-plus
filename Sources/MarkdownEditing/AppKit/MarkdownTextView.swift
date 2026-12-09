@@ -445,10 +445,11 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func draw(_ dirtyRect: NSRect) {
+        let style = markdownConfiguration.resolvedCaretStyle()
+        updateCaretPulseTimer()
         super.draw(dirtyRect)
         let extras = rangesExceptPrimary()
         drawExtraSelections(extras.filter { $0.length > 0 })
-        let style = markdownConfiguration.resolvedCaretStyle()
         if style.isSystemDefault {
             if shouldDrawExtraCaretsInDraw {
                 drawExtraCarets(extras.filter { $0.length == 0 }, color: insertionPointColor)
@@ -487,7 +488,14 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func setSelectedRange(_ charRange: NSRange, affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        let customCaret = !markdownConfiguration.resolvedCaretStyle().isSystemDefault
+        if customCaret {
+            invalidateCaretRects()
+        }
         super.setSelectedRange(charRange, affinity: affinity, stillSelecting: stillSelecting)
+        if customCaret {
+            invalidateCaretRects()
+        }
         if !stillSelecting {
             markdownController.selectionChanged()
         }
@@ -498,7 +506,14 @@ open class MarkdownTextView: NSTextView {
         affinity: NSSelectionAffinity,
         stillSelecting stillSelectingFlag: Bool
     ) {
+        let customCaret = !markdownConfiguration.resolvedCaretStyle().isSystemDefault
+        if customCaret {
+            invalidateCaretRects()
+        }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelectingFlag)
+        if customCaret {
+            invalidateCaretRects()
+        }
         if !stillSelectingFlag {
             markdownController.selectionChanged()
         }
@@ -784,6 +799,8 @@ extension MarkdownTextView {
         refreshCaretChrome()
     }
 
+    var isCaretPulseRunning: Bool { caretPulseTimer != nil }
+
     func refreshCaretChrome() {
         updateCaretPulseTimer()
         let style = markdownConfiguration.resolvedCaretStyle()
@@ -936,9 +953,10 @@ extension MarkdownTextView {
         layoutManager: NSLayoutManager,
         textContainer: NSTextContainer
     ) -> CGFloat? {
-        let length = (string as NSString).length
+        let ns = string as NSString
+        let length = ns.length
         guard utf16 < length, !isLineBreak(at: utf16) else { return nil }
-        let next = utf16 + 1
+        let next = NSMaxRange(ns.rangeOfComposedCharacterSequence(at: utf16))
         let nextFragment = caretLineFragment(at: min(next, length), layoutManager: layoutManager)
         guard abs(nextFragment.minY - fragment.minY) < 0.5 else { return nil }
         return markdownController.insertionMinX(
