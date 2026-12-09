@@ -252,6 +252,9 @@ public final class MarkdownEditingController: NSObject {
     }
 
     public func handleTab(backtab: Bool) -> Bool {
+        if multiCursorIsActive() {
+            clearMultiCursor()
+        }
         guard let context = context() else { return false }
 
         if enabled(.tabMagicLink),
@@ -264,6 +267,9 @@ public final class MarkdownEditingController: NSObject {
 
     /// Indent / outdent without Tab’s magic-link completion.
     private func indentOrOutdent(backtab: Bool) -> Bool {
+        if multiCursorIsActive() {
+            clearMultiCursor()
+        }
         guard enabled(.indentOutdent), let context = context() else { return false }
         return apply(
             IndentBehavior.tabEdit(

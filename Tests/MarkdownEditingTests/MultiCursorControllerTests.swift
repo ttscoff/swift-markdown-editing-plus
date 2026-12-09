@@ -88,4 +88,38 @@ final class MultiCursorControllerTests: XCTestCase {
         XCTAssertTrue(harness.controller.handleMultiCursorPaste("!"))
         XCTAssertEqual(harness.textView.string, "alpha!\nbeta!")
     }
+
+    func testTabDropsExtraCaretsThenEditsThePrimaryOnly() {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.controller.splitSelectionIntoLines())
+        XCTAssertEqual(harness.controller.multiCursorRanges.map(\.location), [5, 10])
+        _ = harness.controller.handleTab(backtab: false)
+        XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
+        // Primary caret is the end of "beta". A session tab would mark both lines.
+        XCTAssertEqual(harness.textView.string, "alpha\nbeta\t")
+    }
+
+    func testCommandRightBracketDropsExtraCarets() throws {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.controller.splitSelectionIntoLines())
+        let event = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: .command,
+                timestamp: 0,
+                windowNumber: harness.window.windowNumber,
+                context: nil,
+                characters: "]",
+                charactersIgnoringModifiers: "]",
+                isARepeat: false,
+                keyCode: 30
+            )
+        )
+        XCTAssertTrue(harness.controller.handleKeyDown(event))
+        XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
+        XCTAssertEqual(harness.textView.string, "alpha\nbeta\t")
+    }
 }
