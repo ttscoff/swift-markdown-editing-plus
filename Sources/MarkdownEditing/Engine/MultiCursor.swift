@@ -116,8 +116,8 @@ public enum MultiCursorEngine {
             let overlapEnd = min(end, NSMaxRange(content))
             if overlapStart < overlapEnd {
                 carets.append(NSRange(location: overlapEnd, length: 0))
-            } else if loc < lineEnd, end > content.location, NSMaxRange(content) <= end, loc <= NSMaxRange(content) {
-                // Overlaps this line only in the line break, or the line is empty.
+            } else if loc < lineEnd, end > NSMaxRange(content) {
+                // Overlaps the line break (content end through line end), including the LF of a CRLF pair.
                 carets.append(NSRange(location: NSMaxRange(content), length: 0))
             }
             if lineEnd <= cursor { break }

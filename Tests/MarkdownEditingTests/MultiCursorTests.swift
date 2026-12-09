@@ -111,4 +111,26 @@ final class MultiCursorTests: XCTestCase {
             [NSRange(location: 2, length: 0)]
         )
     }
+
+    func testSplitOfCRLFBreakPutsCaretBeforeTheBreak() {
+        let text = "ab\r\ncd"
+        let lf = (text as NSString).range(of: "\n").location
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: lf, length: 1), in: text),
+            [NSRange(location: 2, length: 0)]
+        )
+    }
+
+    func testSplitStartingOnCRLFNewlineIncludesThatLine() {
+        let text = "ab\r\ncd"
+        let lf = (text as NSString).range(of: "\n").location
+        let length = (text as NSString).length - lf
+        XCTAssertEqual(
+            MultiCursorEngine.splitIntoLines(NSRange(location: lf, length: length), in: text),
+            [
+                NSRange(location: 2, length: 0),
+                NSRange(location: 6, length: 0)
+            ]
+        )
+    }
 }
