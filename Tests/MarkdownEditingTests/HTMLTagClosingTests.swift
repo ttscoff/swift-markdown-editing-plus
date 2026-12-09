@@ -119,6 +119,12 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertNil(open("<div title=\"oops <p>|"))
     }
 
+    func testClosedQuoteInsideUnfinishedTagHidesTheInterior() {
+        XCTAssertEqual(open("<div><p title=\"<em>\"|"), "div")
+        XCTAssertEqual(open("<div><!DOCTYPE \"<span>\"|"), "div")
+        XCTAssertEqual(open("<section><p title=\"<!--\"|"), "section")
+    }
+
     func testCodeSpanEdgesHideOuterTags() {
         let tick = "`"
         XCTAssertNil(open("<section>" + tick + "|<div>" + tick))

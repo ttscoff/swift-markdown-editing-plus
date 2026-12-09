@@ -219,9 +219,9 @@ public enum HTMLTagClosing {
                 }
                 j += 1
             }
-            // A quote that never closes hides the rest of the prefix. Tags already open stay.
-            if quote != nil { return .hideRest }
-            return .notATag
+            // The declaration reached the caret with no unquoted `>`. Hide the rest so a
+            // quoted tag is not parsed again. Tags already open stay.
+            return .hideRest
         }
         guard isNameStart(first) else { return .notATag }
         let name = readName(from: &j, first: first, ns: ns, limit: limit)
@@ -261,8 +261,9 @@ public enum HTMLTagClosing {
             }
             j += 1
         }
-        if quote != nil { return .hideRest }
-        return .notATag
+        // The attribute list reached the caret with no unquoted `>`. Hide the rest so a
+        // quoted tag is not parsed again. Tags already open stay.
+        return .hideRest
     }
 
     private static func readName(from j: inout Int, first: Character, ns: NSString, limit: Int) -> String {
