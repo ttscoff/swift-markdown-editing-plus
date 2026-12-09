@@ -138,4 +138,161 @@ public enum MultiCursorEngine {
         }
         return NSRange(location: line.location, length: end - line.location)
     }
+
+    public static func inserting(
+        _ string: String,
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> MultiCursorChange {
+        let delta = (string as NSString).length
+        return replacing(cursors, primaryIndex: primaryIndex, in: text) { cursor in
+            (cursor.range, string, cursor.range.location + delta)
+        }
+    }
+
+    public static func deletingBackward(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> MultiCursorChange {
+        let ns = text as NSString
+        return replacing(cursors, primaryIndex: primaryIndex, in: text) { cursor in
+            if cursor.range.length > 0 {
+                return (cursor.range, "", cursor.range.location)
+            }
+            let loc = cursor.range.location
+            guard loc > 0 else { return nil }
+            let cluster = ns.rangeOfComposedCharacterSequence(at: loc - 1)
+            return (cluster, "", cluster.location)
+        }
+    }
+
+    public static func deletingForward(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> MultiCursorChange {
+        let ns = text as NSString
+        return replacing(cursors, primaryIndex: primaryIndex, in: text) { cursor in
+            if cursor.range.length > 0 {
+                return (cursor.range, "", cursor.range.location)
+            }
+            let loc = cursor.range.location
+            guard loc < ns.length else { return nil }
+            let cluster = ns.rangeOfComposedCharacterSequence(at: loc)
+            return (cluster, "", loc)
+        }
+    }
+
+    public static func deletingWordBackward(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> MultiCursorChange {
+        return replacing(cursors, primaryIndex: primaryIndex, in: text) { cursor in
+            if cursor.range.length > 0 {
+                return (cursor.range, "", cursor.range.location)
+            }
+            let loc = cursor.range.location
+            guard let start = wordDeleteStart(before: loc, in: text), start < loc else { return nil }
+            return (NSRange(location: start, length: loc - start), "", start)
+        }
+    }
+
+    public static func deletingWordForward(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> MultiCursorChange {
+        return replacing(cursors, primaryIndex: primaryIndex, in: text) { cursor in
+            if cursor.range.length > 0 {
+                return (cursor.range, "", cursor.range.location)
+            }
+            let loc = cursor.range.location
+            guard let end = wordDeleteEnd(after: loc, in: text), end > loc else { return nil }
+            return (NSRange(location: loc, length: end - loc), "", loc)
+        }
+    }
+
+    private static func replacing(
+        _ cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String,
+        edit: (MultiCursor) -> (NSRange, String, Int)?
+    ) -> MultiCursorChange {
+        let order = cursors.enumerated().sorted { $0.element.range.location < $1.element.range.location }
+        var replacements: [MultiCursorChange.Replacement] = []
+        var next: [MultiCursor] = Array(repeating: MultiCursor(range: .init()), count: cursors.count)
+        var runningDelta = 0
+        for (index, cursor) in order {
+            if let (range, string, caret) = edit(cursor), range.length > 0 || !string.isEmpty {
+                replacements.append(.init(range: range, text: string))
+                next[index] = MultiCursor(range: NSRange(location: caret + runningDelta, length: 0))
+                runningDelta += (string as NSString).length - range.length
+            } else {
+                next[index] = MultiCursor(range: NSRange(location: cursor.range.location + runningDelta, length: 0))
+            }
+        }
+        replacements.sort { $0.range.location > $1.range.location }
+        let normalized = normalized(next, primaryIndex: primaryIndex, in: textAfter(replacements, appliedTo: text))
+        return MultiCursorChange(
+            replacements: replacements,
+            cursors: normalized.cursors,
+            primaryIndex: normalized.primaryIndex
+        )
+    }
+
+    private static func textAfter(
+        _ replacements: [MultiCursorChange.Replacement],
+        appliedTo text: String
+    ) -> String {
+        let ns = NSMutableString(string: text)
+        for replacement in replacements.sorted(by: { $0.range.location > $1.range.location }) {
+            guard replacement.range.location >= 0, NSMaxRange(replacement.range) <= ns.length else { continue }
+            ns.replaceCharacters(in: replacement.range, with: replacement.text)
+        }
+        return ns as String
+    }
+
+    static func wordRanges(in text: String) -> [NSRange] {
+        var ranges: [NSRange] = []
+        text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: [.byWords]) { _, range, _, _ in
+            let start = text.utf16.distance(from: text.utf16.startIndex, to: range.lowerBound)
+            let end = text.utf16.distance(from: text.utf16.startIndex, to: range.upperBound)
+            ranges.append(NSRange(location: start, length: max(0, end - start)))
+        }
+        return ranges
+    }
+
+    static func wordDeleteStart(before location: Int, in text: String) -> Int? {
+        let words = wordRanges(in: text)
+        if let inside = words.last(where: { $0.location < location && NSMaxRange($0) >= location && location > $0.location }) {
+            return inside.location
+        }
+        return words.last(where: { NSMaxRange($0) <= location })?.location
+    }
+
+    static func wordDeleteEnd(after location: Int, in text: String) -> Int? {
+        let words = wordRanges(in: text)
+        if let inside = words.first(where: { $0.location <= location && NSMaxRange($0) > location }) {
+            return NSMaxRange(inside)
+        }
+        return words.first(where: { $0.location >= location }).map(NSMaxRange)
+    }
+}
+
+public struct MultiCursorChange: Equatable, Sendable {
+    public var replacements: [Replacement]
+    public var cursors: [MultiCursor]
+    public var primaryIndex: Int
+
+    public struct Replacement: Equatable, Sendable {
+        public var range: NSRange
+        public var text: String
+        public init(range: NSRange, text: String) {
+            self.range = range
+            self.text = text
+        }
+    }
 }

@@ -133,4 +133,70 @@ final class MultiCursorTests: XCTestCase {
             ]
         )
     }
+
+    func testInsertAtTwoCaretsFromTheEnd() {
+        let cursors = [
+            MultiCursor(range: NSRange(location: 0, length: 0)),
+            MultiCursor(range: NSRange(location: 5, length: 0), preferredX: 4)
+        ]
+        let change = MultiCursorEngine.inserting("X", cursors: cursors, primaryIndex: 1, in: "ab\ncd")
+        XCTAssertEqual(change.replacements.map(\.range.location), [5, 0])
+        XCTAssertEqual(change.replacements.map(\.text), ["X", "X"])
+        XCTAssertEqual(change.cursors.map(\.range), [
+            NSRange(location: 1, length: 0),
+            NSRange(location: 7, length: 0)
+        ])
+        XCTAssertNil(change.cursors[1].preferredX)
+        XCTAssertEqual(change.primaryIndex, 1)
+    }
+
+    func testInsertReplacesAWideRange() {
+        let cursors = [MultiCursor(range: NSRange(location: 1, length: 3))]
+        let change = MultiCursorEngine.inserting("Z", cursors: cursors, primaryIndex: 0, in: "abcdef")
+        XCTAssertEqual(change.replacements, [
+            MultiCursorChange.Replacement(range: NSRange(location: 1, length: 3), text: "Z")
+        ])
+        XCTAssertEqual(change.cursors[0].range, NSRange(location: 2, length: 0))
+    }
+
+    func testDeleteBackwardGraphemeAndEmoji() {
+        let text = "A👍B"
+        let caret = (text as NSString).length // after the emoji's two UTF-16 units plus B? place before B
+        let emojiEnd = ("A👍" as NSString).length
+        let cursors = [MultiCursor(range: NSRange(location: emojiEnd, length: 0))]
+        let change = MultiCursorEngine.deletingBackward(cursors: cursors, primaryIndex: 0, in: text)
+        XCTAssertEqual(change.replacements.first?.text, "")
+        XCTAssertEqual((text as NSString).substring(with: change.replacements[0].range), "👍")
+        XCTAssertEqual(change.cursors[0].range.location, 1)
+    }
+
+    func testDeleteBackwardOfWideRangeRemovesIt() {
+        let cursors = [MultiCursor(range: NSRange(location: 1, length: 2))]
+        let change = MultiCursorEngine.deletingBackward(cursors: cursors, primaryIndex: 0, in: "abcd")
+        XCTAssertEqual(change.replacements, [
+            MultiCursorChange.Replacement(range: NSRange(location: 1, length: 2), text: "")
+        ])
+        XCTAssertEqual(change.cursors[0].range, NSRange(location: 1, length: 0))
+    }
+
+    func testDeleteWordBackwardAtEndOfWord() {
+        let text = "hello world"
+        let cursors = [MultiCursor(range: NSRange(location: (text as NSString).length, length: 0))]
+        let change = MultiCursorEngine.deletingWordBackward(cursors: cursors, primaryIndex: 0, in: text)
+        XCTAssertEqual((text as NSString).substring(with: change.replacements[0].range), "world")
+        XCTAssertEqual(change.cursors[0].range.location, 6)
+    }
+
+    func testDeleteWordBackwardInsideWord() {
+        let cursors = [MultiCursor(range: NSRange(location: 3, length: 0))]
+        let change = MultiCursorEngine.deletingWordBackward(cursors: cursors, primaryIndex: 0, in: "hello")
+        XCTAssertEqual(change.replacements[0].range, NSRange(location: 0, length: 3))
+    }
+
+    func testDeleteForwardAtEndIsNoOp() {
+        let cursors = [MultiCursor(range: NSRange(location: 5, length: 0))]
+        let change = MultiCursorEngine.deletingForward(cursors: cursors, primaryIndex: 0, in: "hello")
+        XCTAssertTrue(change.replacements.isEmpty)
+        XCTAssertEqual(change.cursors[0].range.location, 5)
+    }
 }
