@@ -252,13 +252,13 @@ public final class MarkdownEditingController: NSObject {
     }
 
     public func handleTab(backtab: Bool) -> Bool {
-        if multiCursorIsActive() {
-            clearMultiCursor()
-        }
         guard let context = context() else { return false }
 
         if enabled(.tabMagicLink),
            let edit = MagicLinks.tabMagicLink(in: context, backtab: backtab) {
+            if multiCursorIsActive() {
+                clearMultiCursor()
+            }
             return apply(edit)
         }
 
@@ -267,10 +267,10 @@ public final class MarkdownEditingController: NSObject {
 
     /// Indent / outdent without Tab’s magic-link completion.
     private func indentOrOutdent(backtab: Bool) -> Bool {
+        guard enabled(.indentOutdent), let context = context() else { return false }
         if multiCursorIsActive() {
             clearMultiCursor()
         }
-        guard enabled(.indentOutdent), let context = context() else { return false }
         return apply(
             IndentBehavior.tabEdit(
                 in: context,
@@ -297,11 +297,68 @@ public final class MarkdownEditingController: NSObject {
         return false
     }
 
+    /// False when `selector` is not a command here, or its feature is off.
+    /// Full cleanup has no feature and stays allowed.
+    private func commandFeatureAllows(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(MarkdownTextView.toggleBoldface(_:)),
+             #selector(MarkdownTextView.markdownToggleBold(_:)),
+             #selector(MarkdownTextView.toggleItalics(_:)),
+             #selector(MarkdownTextView.markdownToggleItalic(_:)):
+            return enabled(.boldItalic)
+        case #selector(MarkdownTextView.markdownCycleListMarker(_:)):
+            return enabled(.listMarkerCycle)
+        case #selector(MarkdownTextView.markdownInsertLink(_:)),
+             #selector(MarkdownTextView.markdownInsertImage(_:)):
+            return enabled(.markdownLink)
+        case #selector(MarkdownTextView.markdownInsertHTMLComment(_:)):
+            return enabled(.htmlComment)
+        case #selector(MarkdownTextView.markdownIncreaseHeading(_:)),
+             #selector(MarkdownTextView.markdownDecreaseHeading(_:)):
+            return enabled(.headingLevel)
+        case #selector(MarkdownTextView.markdownIncreaseBlockquote(_:)),
+             #selector(MarkdownTextView.markdownDecreaseBlockquote(_:)):
+            return enabled(.blockquoteLevel)
+        case #selector(MarkdownTextView.markdownToggleTask(_:)):
+            return enabled(.taskLists)
+        case #selector(MarkdownTextView.markdownMoveBlockDown(_:)),
+             #selector(MarkdownTextView.markdownMoveBlockUp(_:)):
+            return enabled(.moveBlock)
+        case #selector(MarkdownTextView.markdownExpandSelection(_:)),
+             #selector(MarkdownTextView.markdownShrinkSelection(_:)):
+            return enabled(.semanticSelection)
+        case #selector(MarkdownTextView.markdownMagicReference(_:)):
+            return enabled(.magicReferenceLink)
+        case #selector(MarkdownTextView.markdownMagicFootnote(_:)):
+            return enabled(.magicFootnote)
+        case #selector(MarkdownTextView.markdownCriticAddition(_:)),
+             #selector(MarkdownTextView.markdownCriticDeletion(_:)),
+             #selector(MarkdownTextView.markdownCriticHighlight(_:)),
+             #selector(MarkdownTextView.markdownCriticComment(_:)),
+             #selector(MarkdownTextView.markdownCriticSubstitution(_:)),
+             #selector(MarkdownTextView.markdownAcceptCritic(_:)),
+             #selector(MarkdownTextView.markdownRejectCritic(_:)):
+            return enabled(.criticMarkup)
+        case #selector(MarkdownTextView.markdownCleanupLists(_:)):
+            return enabled(.cleanupLists)
+        case #selector(MarkdownTextView.markdownCleanupParagraphs(_:)):
+            return enabled(.cleanupParagraphs)
+        case #selector(MarkdownTextView.markdownCleanupTables(_:)):
+            return enabled(.cleanupTables)
+        case #selector(MarkdownTextView.markdownCleanupSmartTypography(_:)):
+            return enabled(.cleanupSmartTypography)
+        case #selector(MarkdownTextView.markdownCleanupFull(_:)):
+            return true
+        default:
+            return false
+        }
+    }
+
     public func handleCommand(_ selector: Selector) -> Bool {
+        guard commandFeatureAllows(selector), let context = context() else { return false }
         if multiCursorIsActive() {
             clearMultiCursor()
         }
-        guard let context = context() else { return false }
         switch selector {
         case #selector(MarkdownTextView.toggleBoldface(_:)), #selector(MarkdownTextView.markdownToggleBold(_:)):
             guard enabled(.boldItalic) else { return false }

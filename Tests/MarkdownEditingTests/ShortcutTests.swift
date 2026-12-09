@@ -260,4 +260,19 @@ final class ShortcutKeyTests: XCTestCase {
         XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("b", flags: .command)))
         XCTAssertEqual(harness.textView.string, "[alpha]()")
     }
+
+    func testDeclinedCommandLeavesExtraCarets() {
+        let harness = ShortcutHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("l", flags: [.control, .shift])))
+        XCTAssertEqual(harness.textView.markdownController.multiCursorRanges.count, 2)
+        harness.textView.markdownConfiguration.set(.boldItalic, enabled: false)
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(
+            .splitIntoLines,
+            shortcuts: [MarkdownKeyChord(key: .character("b"), modifiers: .command)]
+        ))
+        _ = harness.textView.markdownController.handleKeyDown(event("b", flags: .command))
+        XCTAssertEqual(harness.textView.string, "alpha\nbeta")
+        XCTAssertEqual(harness.textView.markdownController.multiCursorRanges.count, 2)
+    }
 }
