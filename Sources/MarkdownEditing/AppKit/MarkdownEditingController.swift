@@ -9,6 +9,7 @@ public final class MarkdownEditingController: NSObject {
                 oldValue.setCaretDisplayHandler(nil)
             }
             connectCaretDisplay()
+            (textView as? MarkdownTextView)?.refreshCaretChrome()
             scheduleHighlight()
         }
     }

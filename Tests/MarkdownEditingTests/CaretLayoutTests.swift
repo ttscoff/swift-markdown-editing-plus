@@ -40,4 +40,12 @@ final class CaretLayoutTests: XCTestCase {
         }
         XCTAssertGreaterThan(redraws, 0)
     }
+
+    func testReplacingConfigurationRedrawsTheCaret() {
+        let harness = MultiCursorHarness("ab")
+        var redraws = 0
+        harness.textView.caretRedrawHandler = { redraws += 1 }
+        harness.textView.markdownConfiguration = MarkdownEditingConfiguration()
+        XCTAssertGreaterThan(redraws, 0)
+    }
 }
