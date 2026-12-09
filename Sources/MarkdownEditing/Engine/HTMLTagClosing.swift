@@ -79,7 +79,13 @@ public enum HTMLTagClosing {
                 continue
             }
 
-            if i >= limit { break }
+            if i >= limit {
+                // The caret sits on the first opening backtick. That index belongs to the span.
+                if i == limit, closedCodeSpanEnd(at: i, ns: ns) != nil {
+                    result.suppressed = true
+                }
+                break
+            }
 
             if match("<!--", at: i, ns: ns) {
                 let closer = indexOf("-->", from: i + 4, ns: ns)
@@ -95,20 +101,18 @@ public enum HTMLTagClosing {
 
             if ns.character(atUTF16Offset: i) == "`" {
                 let run = runLength("`", at: i, ns: ns)
-                if let close = backtickCloser(length: run, from: i + run, ns: ns) {
-                    if limit > i + run && limit <= close {
+                if let spanEnd = closedCodeSpanEnd(at: i, ns: ns) {
+                    // [i, spanEnd) runs from the first opening backtick through the last closing one.
+                    if limit < spanEnd {
                         result.suppressed = true
                         break
                     }
-                    let spanEnd = close + run
-                    if spanEnd <= limit {
-                        i = spanEnd
-                        continue
-                    }
-                    break
+                    i = spanEnd
+                    continue
                 }
+                // An unclosed run stays literal.
                 let runEnd = i + run
-                if limit > i && limit < runEnd { break }
+                if limit < runEnd { break }
                 i = runEnd
                 continue
             }
@@ -172,8 +176,27 @@ public enum HTMLTagClosing {
         }
 
         if first == "!" || first == "?" {
-            guard let gt = indexOf(">", from: j, to: limit, ns: ns) else { return .notATag }
-            return .tag(.skip, end: gt + 1)
+            var quote: Character?
+            while j < limit {
+                guard let c = ns.character(atUTF16Offset: j) else { break }
+                if let q = quote {
+                    if c == q { quote = nil }
+                    j += 1
+                    continue
+                }
+                if c == "\"" || c == "'" {
+                    quote = c
+                    j += 1
+                    continue
+                }
+                if c == ">" {
+                    return .tag(.skip, end: j + 1)
+                }
+                j += 1
+            }
+            // A quote that never closes hides the rest of the prefix. Tags already open stay.
+            if quote != nil { return .hideRest }
+            return .notATag
         }
         guard isNameStart(first) else { return .notATag }
         let name = readName(from: &j, first: first, ns: ns, limit: limit)
@@ -270,6 +293,14 @@ public enum HTMLTagClosing {
             i += 1
         }
         return i - index
+    }
+
+    /// Exclusive end of a closed backtick span starting at `index`, or nil when the run never closes.
+    private static func closedCodeSpanEnd(at index: Int, ns: NSString) -> Int? {
+        guard index < ns.length, ns.character(atUTF16Offset: index) == "`" else { return nil }
+        let run = runLength("`", at: index, ns: ns)
+        guard let close = backtickCloser(length: run, from: index + run, ns: ns) else { return nil }
+        return close + run
     }
 
     private static func backtickCloser(length: Int, from: Int, ns: NSString) -> Int? {

@@ -109,4 +109,28 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertEqual(open("<div><p title=\"x|"), "div")
         XCTAssertNil(open("<div title=\"oops <p>|"))
     }
+
+    func testCodeSpanEdgesHideOuterTags() {
+        let tick = "`"
+        XCTAssertNil(open("<section>" + tick + "|<div>" + tick))
+        XCTAssertNil(open("<section>|" + tick + "<div>" + tick))
+        XCTAssertNil(open("<section>" + tick + "|" + tick + "<div>" + tick + tick))
+        XCTAssertNil(open("<section>" + tick + tick + "<div>|" + tick + tick))
+        XCTAssertNil(open("<section>" + tick + tick + "<div>" + tick + "|" + tick))
+        XCTAssertEqual(open(tick + " <div>|"), "div")
+        XCTAssertEqual(open(tick + "<div>" + tick + "<span>|"), "span")
+        XCTAssertEqual(open("<section>" + tick + "<div>" + tick + "|"), "section")
+        XCTAssertEqual(open("<section>" + tick + tick + "<div>" + tick + tick + "<span>|"), "span")
+    }
+
+    func testQuotedGreaterThanDoesNotEndDeclaration() {
+        XCTAssertEqual(open("<div><!DOCTYPE \"><span>\">|"), "div")
+        XCTAssertEqual(open("<div><?xml \"><span>\">|"), "div")
+        XCTAssertEqual(open("<div><!DOCTYPE '><span>'>|"), "div")
+        XCTAssertEqual(open("<div><?xml '><span>'>|"), "div")
+        XCTAssertEqual(open("<div><!DOCTYPE \"><span>|"), "div")
+        XCTAssertEqual(open("<div><?xml \"><span>|"), "div")
+        XCTAssertNil(open("<!DOCTYPE \"><span>|"))
+        XCTAssertEqual(open("<div><!DOCTYPE \"><span>\"><p>|"), "p")
+    }
 }
