@@ -144,6 +144,9 @@ open class MarkdownTextView: NSTextView {
             scheduleLinkCompletionIfNeeded()
             return
         }
+        if markdownController.handleMultiCursorInsert(text) {
+            return
+        }
         if markdownController.handleInsert(text) {
             scheduleLinkCompletionIfNeeded()
             return
@@ -153,6 +156,9 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func deleteBackward(_ sender: Any?) {
+        if markdownController.handleMultiCursorDeleteBackward() {
+            return
+        }
         if markdownController.handleDeleteBackward() {
             scheduleLinkCompletionIfNeeded()
             return
@@ -162,6 +168,9 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func insertNewline(_ sender: Any?) {
+        if markdownController.handleMultiCursorNewline() {
+            return
+        }
         if markdownController.handleNewline() {
             return
         }
@@ -169,6 +178,9 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func insertTab(_ sender: Any?) {
+        if markdownController.handleMultiCursorTab() {
+            return
+        }
         if markdownController.handleTab(backtab: false) {
             return
         }
@@ -176,6 +188,10 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func insertBacktab(_ sender: Any?) {
+        // Shift-tab leaves the session and outdents the primary caret.
+        if markdownController.multiCursorIsActive() {
+            markdownController.clearMultiCursor()
+        }
         if markdownController.handleTab(backtab: true) {
             return
         }
@@ -224,6 +240,15 @@ open class MarkdownTextView: NSTextView {
 
     open override func paste(_ sender: Any?) {
         let pb = NSPasteboard.general
+        if markdownController.multiCursorIsActive() {
+            if let string = pb.string(forType: .string) {
+                _ = markdownController.handleMultiCursorPaste(string)
+                return
+            }
+            markdownController.clearMultiCursor()
+            super.paste(sender)
+            return
+        }
         if let url = pb.string(forType: .URL)
             ?? pb.readObjects(forClasses: [NSURL.self], options: nil)?.first.flatMap({ ($0 as? URL)?.absoluteString }),
            markdownController.handlePaste(clipboard: url, isURL: true) {
@@ -261,6 +286,33 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func doCommand(by selector: Selector) {
+        if markdownController.handleMultiCursorMove(selector) {
+            return
+        }
+        switch selector {
+        case #selector(insertNewline(_:)):
+            if markdownController.handleMultiCursorNewline() { return }
+        case #selector(insertTab(_:)):
+            if markdownController.handleMultiCursorTab() { return }
+        case #selector(deleteBackward(_:)):
+            if markdownController.handleMultiCursorDeleteBackward() { return }
+        case #selector(deleteForward(_:)):
+            if markdownController.handleMultiCursorDeleteForward() { return }
+        case #selector(deleteWordBackward(_:)):
+            if markdownController.handleMultiCursorDeleteWord(forward: false) { return }
+        case #selector(deleteWordForward(_:)):
+            if markdownController.handleMultiCursorDeleteWord(forward: true) { return }
+        case #selector(cancelOperation(_:)):
+            if markdownController.multiCursorIsActive() {
+                markdownController.clearMultiCursor()
+                return
+            }
+        default:
+            break
+        }
+        if markdownController.multiCursorIsActive() {
+            markdownController.clearMultiCursor()
+        }
         if markdownController.handleCommand(selector) {
             return
         }
@@ -293,6 +345,16 @@ open class MarkdownTextView: NSTextView {
         }
         super.mouseDown(with: event)
         markdownController.selectionChanged()
+    }
+
+    open override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        markdownController.clearMultiCursor()
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+    }
+
+    open override func complete(_ sender: Any?) {
+        markdownController.clearMultiCursor()
+        super.complete(sender)
     }
 
     open override func setSelectedRange(_ charRange: NSRange, affinity: NSSelectionAffinity, stillSelecting: Bool) {

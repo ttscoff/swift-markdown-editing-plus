@@ -63,4 +63,29 @@ final class MultiCursorControllerTests: XCTestCase {
         XCTAssertFalse(harness.controller.splitSelectionIntoLines())
         XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
     }
+
+    func testReturnInsertsAPlainNewlineAtEveryCaret() {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        _ = harness.controller.splitSelectionIntoLines()
+        harness.textView.insertNewline(nil)
+        XCTAssertEqual(harness.textView.string, "alpha\n\nbeta\n")
+    }
+
+    func testBoldClearsExtraCaretsThenRunsOnThePrimary() {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        _ = harness.controller.splitSelectionIntoLines()
+        harness.textView.markdownToggleBold(nil)
+        XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
+        XCTAssertTrue(harness.textView.string.contains("**"))
+    }
+
+    func testPasteReplacesEveryRange() {
+        let harness = MultiCursorHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        _ = harness.controller.splitSelectionIntoLines()
+        XCTAssertTrue(harness.controller.handleMultiCursorPaste("!"))
+        XCTAssertEqual(harness.textView.string, "alpha!\nbeta!")
+    }
 }

@@ -285,6 +285,18 @@ extension MarkdownEditingController {
         multiCursorPrimary = 0
     }
 
+    /// Drops the session when a host sets a selection other than the primary caret.
+    /// Does not write `selectedRange`, so Find and other callers keep the range they set.
+    func noteExternalMultiCursorChange() {
+        if updatingMultiCursor || !multiCursorIsActive() { return }
+        guard let textView else { return }
+        let index = min(max(0, multiCursorPrimary), multiCursor.count - 1)
+        if NSEqualRanges(textView.selectedRange(), multiCursor[index].range) { return }
+        endMultiCursorBurst()
+        multiCursor = []
+        multiCursorPrimary = 0
+    }
+
     // MARK: - Apply and undo
 
     private var tabReplacement: String {

@@ -292,6 +292,9 @@ public final class MarkdownEditingController: NSObject {
     }
 
     public func handleCommand(_ selector: Selector) -> Bool {
+        if multiCursorIsActive() {
+            clearMultiCursor()
+        }
         guard let context = context() else { return false }
         switch selector {
         case #selector(MarkdownTextView.toggleBoldface(_:)), #selector(MarkdownTextView.markdownToggleBold(_:)):
@@ -394,6 +397,7 @@ public final class MarkdownEditingController: NSObject {
         if flags.contains(.command), !flags.contains(.option), !flags.contains(.control) {
             // ⌘↩ is Return at the end of the line (lists continue). ⇧⌘↩ opens a blank line above.
             if isReturnKey(event) {
+                clearMultiCursor()
                 guard let context = context() else { return false }
                 if flags.contains(.shift) {
                     return apply(NewlineBehavior.commandShiftReturn(in: context))
@@ -657,6 +661,7 @@ public final class MarkdownEditingController: NSObject {
     /// Call when the text view's selection changes (click, arrows, etc.).
     /// Clears the expand/shrink ladder if the change didn't come from us.
     public func selectionChanged() {
+        noteExternalMultiCursorChange()
         guard let textView else { return }
         let current = textView.selectedRange()
         if let last = lastSemanticRange, NSEqualRanges(current, last) {
