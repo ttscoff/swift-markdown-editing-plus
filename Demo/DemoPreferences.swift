@@ -314,7 +314,7 @@ extension MarkdownEditingFeature {
     static let demoSections: [(title: String, features: [MarkdownEditingFeature])] = [
         ("Typing", [
             .multipleCursors,
-            .characterPairing, .bracePairing, .highlightWrap, .strikethroughWrap,
+            .characterPairing, .htmlTagClosing, .bracePairing, .highlightWrap, .strikethroughWrap,
             .codeFencePairing, .listContinuation, .emptyItemCleanup, .numberedListRenumber,
             .blockquoteContinuation, .indentOutdent, .softTabs, .tabIndentsListItems,
             .headerContinuation, .tableRowContinuation
