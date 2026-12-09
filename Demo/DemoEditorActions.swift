@@ -24,6 +24,16 @@ enum DemoEditorActions {
         }
     }
 
+    static func splitIntoLines() {
+        guard let textView = focusedMarkdownTextView() else {
+            NSSound.beep()
+            return
+        }
+        textView.window?.makeKeyAndOrderFront(nil)
+        textView.window?.makeFirstResponder(textView)
+        textView.markdownSplitSelectionIntoLines(nil)
+    }
+
     private enum Kind { case reference, footnote }
 
     private static func run(_ kind: Kind) {

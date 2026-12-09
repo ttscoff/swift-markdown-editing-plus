@@ -80,6 +80,11 @@ private struct MagicLinkCommands: Commands {
                 DemoEditorActions.insertHTMLComment()
             }
             .keyboardShortcut("/", modifiers: .command)
+
+            Button("Split into Lines") {
+                DemoEditorActions.splitIntoLines()
+            }
+            .keyboardShortcut("l", modifiers: [.control, .shift])
         }
     }
 }

@@ -38,6 +38,7 @@ Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) un
 | ⇧⌘↩ | Blank line above the current paragraph |
 | Return on a list / quote / fence | At end: continue or pair markers. Mid-line: split at the caret (lists/quotes get a new marker). Indented continuation lines keep their indent; blank or whitespace-only lines start the next line at column 0. |
 | ⇧⌘L | Cycle list marker (`-` / `*` / `+` / ordered / task, per style) |
+| ⌃⇧L | Split the selection into one caret per line. Command-click adds a caret. Option-drag selects a rectangle. While several carets are active, typing, Return, Tab, delete, and the arrow keys apply to each. Markdown commands return to the primary caret. |
 | ⌥⌘= or ⌥⌘+ | Increase ATX heading level |
 | ⌥⌘- | Decrease ATX heading level |
 | ⇧⌘> / ⇧⌘< | Add / remove one blockquote level on each selected line |

@@ -721,6 +721,10 @@ open class MarkdownTextView: NSTextView {
         _ = markdownController.handleCommand(#selector(markdownCleanupFull(_:)))
     }
 
+    @objc public func markdownSplitSelectionIntoLines(_ sender: Any?) {
+        _ = markdownController.splitSelectionIntoLines()
+    }
+
     @objc open func toggleBoldface(_ sender: Any?) {
         markdownToggleBold(sender)
     }
