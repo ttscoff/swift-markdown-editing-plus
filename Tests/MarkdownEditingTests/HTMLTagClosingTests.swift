@@ -133,4 +133,47 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertNil(open("<!DOCTYPE \"><span>|"))
         XCTAssertEqual(open("<div><!DOCTYPE \"><span>\"><p>|"), "p")
     }
+
+    private func edit(
+        _ text: String,
+        inserting: String = "/",
+        selectionLength: Int = 0,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> TextEdit? {
+        let ns = text as NSString
+        let marker = ns.range(of: "|")
+        XCTAssertNotEqual(marker.location, NSNotFound, file: file, line: line)
+        let stripped = ns.replacingCharacters(in: marker, with: "")
+        let context = EditingContext(
+            text: stripped,
+            selectedRange: NSRange(location: marker.location, length: selectionLength)
+        )
+        return HTMLTagClosing.edit(inserting: inserting, in: context)
+    }
+
+    func testSlashAfterBracketConsumesPairedCloser() {
+        let result = edit("<div><|>")
+        XCTAssertEqual(result?.range, NSRange(location: 5, length: 2))
+        XCTAssertEqual(result?.replacement, "</div>")
+        XCTAssertEqual(result?.selectedRange, NSRange(location: 11, length: 0))
+    }
+
+    func testSlashAfterBareBracket() {
+        let result = edit("<div><|")
+        XCTAssertEqual(result?.range, NSRange(location: 5, length: 1))
+        XCTAssertEqual(result?.replacement, "</div>")
+        XCTAssertEqual(result?.selectedRange, NSRange(location: 11, length: 0))
+    }
+
+    func testSlashDoesNothingWithoutAnOpenTag() {
+        XCTAssertNil(edit("<|>"))
+        XCTAssertNil(edit("<|"))
+    }
+
+    func testSlashIgnoresSelectionAndOtherInserts() {
+        XCTAssertNil(edit("<div><|", selectionLength: 1))
+        XCTAssertNil(edit("<div><|", inserting: "</div>"))
+        XCTAssertNil(edit("|"))
+    }
 }

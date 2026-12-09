@@ -10,6 +10,23 @@ public enum HTMLTagClosing {
         return walked.stack.last
     }
 
+    public static func edit(inserting string: String, in context: EditingContext) -> TextEdit? {
+        guard string == "/", !context.hasSelection else { return nil }
+        let ns = context.text as NSString
+        let caret = context.selectedRange.location
+        guard caret > 0, ns.character(atUTF16Offset: caret - 1) == "<" else { return nil }
+        guard let name = openTagName(in: context.text, before: caret - 1) else { return nil }
+        let includesCloser = caret < ns.length && ns.character(atUTF16Offset: caret) == ">"
+        let length = includesCloser ? 2 : 1
+        let replacement = "</" + name + ">"
+        let start = caret - 1
+        return TextEdit(
+            range: NSRange(location: start, length: length),
+            replacement: replacement,
+            selectedRange: NSRange(location: start + (replacement as NSString).length, length: 0)
+        )
+    }
+
     private static let voidNames: Set<String> = [
         "area", "base", "br", "col", "embed", "hr", "img", "input",
         "link", "meta", "param", "source", "track", "wbr"
