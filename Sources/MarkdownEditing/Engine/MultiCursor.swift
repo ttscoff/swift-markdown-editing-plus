@@ -473,6 +473,49 @@ public enum MultiCursorEngine {
     }
 }
 
+public struct MultiCursorFragment: Equatable, Sendable {
+    public var usedRect: CGRect
+    public var contentRange: NSRange
+    public init(usedRect: CGRect, contentRange: NSRange) {
+        self.usedRect = usedRect
+        self.contentRange = contentRange
+    }
+}
+
+extension MultiCursorEngine {
+    /// `insertionIndex` returns the UTF-16 insertion index for an x in that fragment.
+    /// Fragments must already be top-to-bottom.
+    public static func rangesInBox(
+        _ box: CGRect,
+        fragments: [MultiCursorFragment],
+        insertionIndex: (CGFloat, MultiCursorFragment) -> Int
+    ) -> [NSRange] {
+        var ranges: [NSRange] = []
+        for fragment in fragments {
+            let used = fragment.usedRect
+            if used.maxY < box.minY || used.minY > box.maxY { continue }
+            let content = fragment.contentRange
+            if box.minX >= used.maxX {
+                ranges.append(NSRange(location: NSMaxRange(content), length: 0))
+                continue
+            }
+            if box.maxX <= used.minX {
+                ranges.append(NSRange(location: content.location, length: 0))
+                continue
+            }
+            let leftX = min(max(box.minX, used.minX), used.maxX)
+            let rightX = min(max(box.maxX, used.minX), used.maxX)
+            var start = insertionIndex(leftX, fragment)
+            var end = insertionIndex(rightX, fragment)
+            if end < start { swap(&start, &end) }
+            start = min(max(start, content.location), NSMaxRange(content))
+            end = min(max(end, content.location), NSMaxRange(content))
+            ranges.append(NSRange(location: start, length: end - start))
+        }
+        return ranges
+    }
+}
+
 public struct MultiCursorChange: Equatable, Sendable {
     public var replacements: [Replacement]
     public var cursors: [MultiCursor]

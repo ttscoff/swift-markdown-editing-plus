@@ -302,4 +302,49 @@ final class MultiCursorTests: XCTestCase {
         XCTAssertEqual(result.cursors, [MultiCursor(range: NSRange(location: 0, length: 0))])
         XCTAssertEqual(result.primaryIndex, 0)
     }
+
+    func testBoxSelectsTheMiddleOfTwoLines() {
+        let fragments = [
+            MultiCursorFragment(usedRect: CGRect(x: 0, y: 0, width: 50, height: 10), contentRange: NSRange(location: 0, length: 5)),
+            MultiCursorFragment(usedRect: CGRect(x: 0, y: 10, width: 40, height: 10), contentRange: NSRange(location: 6, length: 4))
+        ]
+        let box = CGRect(x: 10, y: 0, width: 15, height: 20)
+        let ranges = MultiCursorEngine.rangesInBox(box, fragments: fragments) { x, fragment in
+            let offset = Int((x / 10).rounded(.down))
+            return fragment.contentRange.location + min(offset, fragment.contentRange.length)
+        }
+        XCTAssertEqual(ranges.count, 2)
+        XCTAssertEqual(ranges[0].location, 1)
+        XCTAssertGreaterThan(ranges[0].length, 0)
+        XCTAssertEqual(ranges[1].location, 7)
+    }
+
+    func testBoxPastTheEndOfAShortLineIsACaret() {
+        let fragments = [
+            MultiCursorFragment(usedRect: CGRect(x: 0, y: 0, width: 10, height: 10), contentRange: NSRange(location: 0, length: 1)),
+            MultiCursorFragment(usedRect: CGRect(x: 0, y: 10, width: 40, height: 10), contentRange: NSRange(location: 2, length: 4))
+        ]
+        let box = CGRect(x: 20, y: 0, width: 10, height: 20)
+        let ranges = MultiCursorEngine.rangesInBox(box, fragments: fragments) { x, fragment in
+            fragment.contentRange.location
+        }
+        XCTAssertEqual(ranges[0], NSRange(location: 1, length: 0))
+    }
+
+    func testTouchingFragmentRangesStaySeparateUntilNormalize() {
+        // The engine merge is a separate call. rangesInBox returns one range per fragment
+        // even when the character ranges meet. The controller runs them through normalized.
+        let fragments = [
+            MultiCursorFragment(usedRect: CGRect(x: 0, y: 0, width: 20, height: 10), contentRange: NSRange(location: 0, length: 2)),
+            MultiCursorFragment(usedRect: CGRect(x: 0, y: 10, width: 20, height: 10), contentRange: NSRange(location: 2, length: 2))
+        ]
+        let box = CGRect(x: 0, y: 0, width: 20, height: 20)
+        let ranges = MultiCursorEngine.rangesInBox(box, fragments: fragments) { x, fragment in
+            x <= fragment.usedRect.minX ? fragment.contentRange.location : NSMaxRange(fragment.contentRange)
+        }
+        let cursors = ranges.map { MultiCursor(range: $0) }
+        let merged = MultiCursorEngine.normalized(cursors, primaryIndex: 1, in: "abcd")
+        XCTAssertEqual(merged.cursors.count, 1)
+        XCTAssertEqual(merged.cursors[0].range, NSRange(location: 0, length: 4))
+    }
 }
