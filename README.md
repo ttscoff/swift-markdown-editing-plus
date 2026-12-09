@@ -17,7 +17,7 @@ A small macOS app with open/save and every feature enabled:
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir, Hearth) plus **syntax themes** (System, Ink, Signal, Hearth) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir, Hearth) plus **syntax themes** (System, Ink, Signal, Hearth) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
@@ -59,31 +59,68 @@ Demo-only (menus / toolbar, not library keybindings):
 
 ### Changing shortcuts
 
-A host changes chords on `MarkdownEditingConfiguration`. `set` replaces the whole default set for that command. An override does not keep the chords it leaves off the list.
+Each row above that is a command is a case on `MarkdownEditingCommand`. Tab, Shift-Tab, and Return continuation stay typing behavior. They are not in this table, and a host cannot rebind them here.
+
+| Command | Default |
+|---------|---------|
+| `bold` | ⌘B |
+| `italic` | ⌘I |
+| `link` | ⌘K |
+| `image` | ⇧⌘K |
+| `htmlComment` | ⌘/ |
+| `indent` | ⌘] |
+| `outdent` | ⌘[ |
+| `indentByArrow` | ⌃⌘→ |
+| `outdentByArrow` | ⌃⌘← |
+| `commandReturn` | ⌘↩ |
+| `blankLineAbove` | ⇧⌘↩ |
+| `cycleListMarker` | ⇧⌘L |
+| `splitIntoLines` | ⌃⇧L |
+| `increaseHeading` | ⌥⌘= and ⌥⇧⌘= |
+| `decreaseHeading` | ⌥⌘- |
+| `increaseBlockquote` | ⇧⌘> |
+| `decreaseBlockquote` | ⇧⌘< |
+| `toggleTask` | ⌥⌘T |
+| `moveBlockUp` | ⌃⌘↑ |
+| `moveBlockDown` | ⌃⌘↓ |
+| `expandSelection` | ⌥⌘↑ |
+| `shrinkSelection` | ⌥⌘↓ |
+| `magicReference` | F6 and ⌃⌘R |
+| `magicFootnote` | F7 and ⌃⌘F |
+
+`set` replaces the whole set for that command and clears a provider or defaults key. The list you pass is the whole set. An empty list clears the command. `set` returns false, and leaves the previous chords, when any chord is illegal.
 
 ```swift
 config.set(.increaseHeading, shortcuts: [
     MarkdownKeyChord(key: .character("="), modifiers: [.option, .command])
 ])
+config.set(.splitIntoLines, shortcuts: [])
 ```
 
-`bind` a `UserDefaults` key. A missing key keeps the default. An empty string clears the command. The library does not register the default string.
+A chord is a `MarkdownKey` plus Command, Option, Control, and Shift. The key is a character, Return, an arrow, F6, or F7. A legal chord includes Command, Option, or Control, unless the key is F6 or F7. Shift plus a letter is typing. Function, caps lock, and the numeric keypad are ignored when matching. On a US keyboard, ⇧⌘> also matches `.` and the raw `>` character, and ⇧⌘< matches `,` and `<`. ⌥⇧⌘= is the `+` key.
+
+`shortcuts(for:)` resolves in this order:
+
+1. Live closure (`bind(_:provider:)`) — an empty array clears the command
+2. Bound defaults string, when the key is present and parses — an empty string clears the command
+3. Code value from `set`
+4. `defaultShortcuts` on the command
+
+A missing key falls through. A string that does not parse falls through. The library does not register the default string, so absence means the built-in chords. Binding a provider clears the defaults key. `set` clears both the provider and the key.
 
 ```swift
 config.bind(.splitIntoLines, key: "markdownEditing.shortcut.splitIntoLines")
-```
 
-Stored values use the chord storage form. One chord is `control+shift+l`. Several chords are comma-separated: `f6,control+command+r`. An empty string clears the command.
-
-`bind` a provider. The provider wins over the defaults key.
-
-```swift
 config.bind(.increaseHeading) {
     [MarkdownKeyChord(key: .character("="), modifiers: [.option, .shift, .command])]
 }
 ```
 
-A host can still put `markdownIncreaseHeading:` and the other selectors on its own menu, or call `handleCommand`. Typing behavior (Return, Tab, pairing) stays out of this table.
+Stored values use the chord storage form: modifiers in the order `control`, `option`, `shift`, `command`, then the key, joined by `+`. One chord is `control+shift+l`. Several chords are comma-separated: `f6,control+command+r`. `MarkdownKeyChord.encode` writes that string. `decode` reads it and returns nil when any token is illegal. `displayString` is the menu label, such as `⌃⇧L` or `F6`.
+
+`handleKeyDown` walks the commands in the order of the table. The first command that lists the chord and whose action returns true handles the event. When that feature is off, the command declines and the walk continues, so a later command that shares the chord can run. When no command handles the event, `handleKeyDown` returns false and the text view continues as usual. A cleared command is absent from the walk, so another handler in the app can take the key.
+
+Menu items and `handleCommand` still run the action with no chord of their own. The demo’s Markdown menu (magic reference, magic footnote, HTML comment, split into lines) takes its key equivalent from the resolved character chord. Clear removes that menu key. The demo stores each override at `markdownEditing.shortcut.<command>`, and **Settings → Shortcuts** writes it: click the field, type one legal chord, or press Clear. Escape cancels capture. A bare letter is refused and the field stays in capture.
 
 ## Multiple cursors
 
