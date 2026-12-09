@@ -1,0 +1,38 @@
+import AppKit
+import XCTest
+@testable import MarkdownEditing
+
+final class ShortcutTests: XCTestCase {
+    func testSplitIntoLinesChordRoundTrips() {
+        let chord = MarkdownKeyChord(key: .character("l"), modifiers: [.control, .shift])
+        XCTAssertEqual(chord.storageString, "control+shift+l")
+        XCTAssertEqual(chord.displayString, "⌃⇧L")
+        XCTAssertEqual(MarkdownKeyChord.decode(chord.storageString), [chord])
+        XCTAssertTrue(MarkdownKeyChord.isLegal(chord))
+    }
+
+    func testShiftLetterAloneIsIllegal() {
+        let chord = MarkdownKeyChord(key: .character("l"), modifiers: .shift)
+        XCTAssertFalse(MarkdownKeyChord.isLegal(chord))
+    }
+
+    func testFunctionKeyWithoutModifiersIsLegal() {
+        let chord = MarkdownKeyChord(key: .f6, modifiers: [])
+        XCTAssertTrue(MarkdownKeyChord.isLegal(chord))
+        XCTAssertEqual(chord.storageString, "f6")
+        XCTAssertEqual(chord.displayString, "F6")
+    }
+
+    func testEncodeJoinsChordsWithAComma() {
+        let chords = [
+            MarkdownKeyChord(key: .f6, modifiers: []),
+            MarkdownKeyChord(key: .character("r"), modifiers: [.control, .command])
+        ]
+        XCTAssertEqual(MarkdownKeyChord.encode(chords), "f6,control+command+r")
+        XCTAssertEqual(MarkdownKeyChord.decode("f6,control+command+r"), chords)
+    }
+
+    func testDecodeRejectsGarbage() {
+        XCTAssertNil(MarkdownKeyChord.decode("not a chord"))
+    }
+}
