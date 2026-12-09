@@ -95,4 +95,18 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertEqual(open("> <div>|"), "div")
         XCTAssertEqual(open("    <div>|"), "div")
     }
+
+    func testFenceMarkerInsideCommentOrCodeSpanIsText() {
+        let fence = String(repeating: "`", count: 3)
+        XCTAssertEqual(open("<div>\n<!--\n" + fence + "\n-->\n<span>|"), "span")
+        XCTAssertEqual(open("<div>\n`\n" + fence + "\n`\n<span>|"), "span")
+        XCTAssertNil(open(fence + "\n<p>|"))
+        XCTAssertEqual(open("<div>\n" + fence + "|"), "div")
+        XCTAssertNil(open("<div>\n" + fence + "\n<p>|"))
+    }
+
+    func testUnclosedQuoteKeepsEarlierOpenTags() {
+        XCTAssertEqual(open("<div><p title=\"x|"), "div")
+        XCTAssertNil(open("<div title=\"oops <p>|"))
+    }
 }

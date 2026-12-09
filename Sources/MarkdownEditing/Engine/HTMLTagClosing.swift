@@ -43,6 +43,7 @@ public enum HTMLTagClosing {
             if atLineStart(i, ns: ns), let marker = fenceMarkerCharacter(at: i, text: text) {
                 let lineEnd = NSMaxRange(LineHelpers.line(in: text, containing: i).range)
                 if lineEnd <= i { break }
+                let opening = !inFence
                 if !inFence {
                     inFence = true
                     fenceMarker = marker
@@ -50,7 +51,11 @@ public enum HTMLTagClosing {
                     inFence = false
                     fenceMarker = nil
                 }
-                if limit >= i && limit < lineEnd {
+                // Opening and closing fence lines are outside the block. A different marker keeps the fence open.
+                if caretBelongsToLine(limit: limit, lineStart: i, lineEnd: lineEnd, textEnd: end) {
+                    if inFence && !opening {
+                        result.suppressed = true
+                    }
                     break
                 }
                 i = lineEnd
@@ -61,7 +66,12 @@ public enum HTMLTagClosing {
                 let line = LineHelpers.line(in: text, containing: i)
                 let lineEnd = NSMaxRange(line.range)
                 if lineEnd <= i { break }
-                if limit >= line.range.location && limit < lineEnd {
+                if caretBelongsToLine(
+                    limit: limit,
+                    lineStart: line.range.location,
+                    lineEnd: lineEnd,
+                    textEnd: end
+                ) {
                     result.suppressed = true
                     break
                 }
@@ -110,7 +120,6 @@ public enum HTMLTagClosing {
                     i = tagEnd
                     continue
                 case .hideRest:
-                    result.suppressed = true
                     return result
                 case .notATag:
                     break
@@ -120,10 +129,13 @@ public enum HTMLTagClosing {
             i += 1
         }
 
-        if LineHelpers.locationIsInsideFence(in: text, location: limit) {
-            result.suppressed = true
-        }
         return result
+    }
+
+    /// True when `limit` lies on the line. A caret at the end of the text belongs to the line that ends there.
+    private static func caretBelongsToLine(limit: Int, lineStart: Int, lineEnd: Int, textEnd: Int) -> Bool {
+        if limit >= lineStart && limit < lineEnd { return true }
+        return limit == textEnd && lineEnd == textEnd && limit >= lineStart
     }
 
     private static func apply(_ kind: TagKind, to result: inout Walk) {
