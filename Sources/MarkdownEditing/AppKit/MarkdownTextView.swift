@@ -441,12 +441,8 @@ open class MarkdownTextView: NSTextView {
         guard extraCaretBlinkTimer == nil else { return }
         insertionPointVisible = turnedOn
         let carets = rangesExceptPrimary().filter { $0.length == 0 }
-        if turnedOn {
-            drawExtraCarets(carets, color: color)
-        } else {
-            for caret in caretRects(for: carets) {
-                setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
-            }
+        for caret in caretRects(for: carets) {
+            setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
         }
     }
 
