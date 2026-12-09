@@ -975,6 +975,10 @@ extension MarkdownTextView {
 
     private func toggleExtraCaretBlink() {
         extraCaretBlinkOn.toggle()
+        if !markdownConfiguration.resolvedCaretStyle().isSystemDefault {
+            invalidateCaretRects()
+            return
+        }
         for caret in caretRects(for: rangesExceptPrimary().filter({ $0.length == 0 })) {
             setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
         }
