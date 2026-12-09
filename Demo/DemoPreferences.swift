@@ -191,6 +191,30 @@ final class DemoPreferences: ObservableObject {
         }
     }
 
+    // MARK: - Shortcuts
+
+    /// Same rule as `MarkdownEditingConfiguration.shortcuts(for:)`: a missing key
+    /// uses the command default, `""` clears, a rejected string falls through.
+    func shortcuts(for command: MarkdownEditingCommand) -> [MarkdownKeyChord] {
+        let key = Self.shortcutKey(command)
+        if defaults.object(forKey: key) != nil,
+           let raw = defaults.string(forKey: key),
+           let chords = MarkdownKeyChord.decode(raw) {
+            return chords
+        }
+        return command.defaultShortcuts
+    }
+
+    /// Writes `encode(chords)`. An empty list encodes as `""`, which clears the command.
+    func setShortcut(for command: MarkdownEditingCommand, chords: [MarkdownKeyChord]) {
+        defaults.set(MarkdownKeyChord.encode(chords), forKey: Self.shortcutKey(command))
+        objectWillChange.send()
+    }
+
+    private static func shortcutKey(_ command: MarkdownEditingCommand) -> String {
+        "markdownEditing.shortcut.\(command.rawValue)"
+    }
+
     // MARK: - Bulk
 
     func enableAllFeatures() {
@@ -221,6 +245,9 @@ final class DemoPreferences: ObservableObject {
         syntaxTheme = .system
         focusMode = .off
         typewriterMode = .off
+        for command in MarkdownEditingCommand.allCases {
+            defaults.removeObject(forKey: Self.shortcutKey(command))
+        }
         // Style setters already send objectWillChange; ensure one more for features.
         objectWillChange.send()
     }
@@ -231,6 +258,9 @@ final class DemoPreferences: ObservableObject {
         // Demo registers “all on” so first launch matches the previous always-on demo.
         for feature in MarkdownEditingFeature.allCases {
             config.bind(feature, key: Self.featureKey(feature), default: true)
+        }
+        for command in MarkdownEditingCommand.allCases {
+            config.bind(command, key: "markdownEditing.shortcut.\(command.rawValue)", defaults: defaults)
         }
         config.bindUnorderedBullet(key: Self.listMarkerKey, default: .dash)
         config.bindBoldMarker(key: Self.boldMarkerKey, default: .asterisk)

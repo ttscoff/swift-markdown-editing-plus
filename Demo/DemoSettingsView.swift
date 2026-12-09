@@ -11,7 +11,7 @@ struct DemoSettingsView: View {
                     Button("Enable All") { prefs.enableAllFeatures() }
                     Button("Disable All") { prefs.disableAllFeatures() }
                     Button("Reset to Defaults") { prefs.resetToLibraryDefaults() }
-                        .help("Library feature defaults plus * / ** / _ markers, detect indent")
+                        .help("Library feature defaults, cleared shortcut overrides, * / ** / _ markers, detect indent")
                 }
             }
 
@@ -96,6 +96,12 @@ struct DemoSettingsView: View {
                     Text(prefs.indentPreference == .tabs
                          ? "Tab width: \(prefs.tabWidth)"
                          : "Spaces per indent: \(prefs.tabWidth)")
+                }
+            }
+
+            Section("Shortcuts") {
+                ForEach(MarkdownEditingCommand.allCases, id: \.self) { command in
+                    ShortcutRecorder(command: command)
                 }
             }
 

@@ -55,6 +55,7 @@ struct MarkdownEditingDemoApp: App {
 
 private struct MagicLinkCommands: Commands {
     @FocusedObject private var document: DemoDocument?
+    @ObservedObject private var preferences = DemoPreferences.shared
 
     var body: some Commands {
         CommandMenu("Markdown") {
@@ -65,7 +66,7 @@ private struct MagicLinkCommands: Commands {
                     DemoEditorActions.magicReference()
                 }
             }
-            .keyboardShortcut("r", modifiers: [.command, .control])
+            .markdownMenuShortcut(preferences.shortcuts(for: .magicReference))
 
             Button("Magic Footnote") {
                 if let document {
@@ -74,17 +75,50 @@ private struct MagicLinkCommands: Commands {
                     DemoEditorActions.magicFootnote()
                 }
             }
-            .keyboardShortcut("f", modifiers: [.command, .control])
+            .markdownMenuShortcut(preferences.shortcuts(for: .magicFootnote))
 
             Button("HTML Comment") {
                 DemoEditorActions.insertHTMLComment()
             }
-            .keyboardShortcut("/", modifiers: .command)
+            .markdownMenuShortcut(preferences.shortcuts(for: .htmlComment))
 
             Button("Split into Lines") {
                 DemoEditorActions.splitIntoLines()
             }
-            .keyboardShortcut("l", modifiers: [.control, .shift])
+            .markdownMenuShortcut(preferences.shortcuts(for: .splitIntoLines))
+        }
+    }
+}
+
+/// First character chord in `chords`, skipping F6, F7, Return, and arrows.
+private struct MenuCharacterShortcut {
+    let key: KeyEquivalent
+    let modifiers: EventModifiers
+
+    init?(chords: [MarkdownKeyChord]) {
+        guard let chord = chords.first(where: { chord in
+            if case .character = chord.key { return true }
+            return false
+        }), case .character(let character) = chord.key else {
+            return nil
+        }
+        key = KeyEquivalent(character)
+        var modifiers = EventModifiers()
+        if chord.modifiers.contains(.command) { modifiers.insert(.command) }
+        if chord.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if chord.modifiers.contains(.option) { modifiers.insert(.option) }
+        if chord.modifiers.contains(.control) { modifiers.insert(.control) }
+        self.modifiers = modifiers
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func markdownMenuShortcut(_ chords: [MarkdownKeyChord]) -> some View {
+        if let shortcut = MenuCharacterShortcut(chords: chords) {
+            keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
+        } else {
+            self
         }
     }
 }
