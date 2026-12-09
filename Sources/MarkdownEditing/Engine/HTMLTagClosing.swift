@@ -1,0 +1,276 @@
+import Foundation
+
+/// The HTML tag that is still open before an index.
+public enum HTMLTagClosing {
+    public static func openTagName(in text: String, before location: Int) -> String? {
+        let ns = text as NSString
+        let limit = min(max(0, location), ns.length)
+        let walked = walk(text, ns: ns, limit: limit)
+        if walked.suppressed { return nil }
+        return walked.stack.last
+    }
+
+    private static let voidNames: Set<String> = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr"
+    ]
+
+    private struct Walk {
+        var stack: [String] = []
+        var suppressed = false
+    }
+
+    private enum TagKind {
+        case open(String, push: Bool)
+        case close(String)
+        case skip
+    }
+
+    private enum TagParse {
+        case tag(TagKind, end: Int)
+        case hideRest
+        case notATag
+    }
+
+    private static func walk(_ text: String, ns: NSString, limit: Int) -> Walk {
+        var result = Walk()
+        var i = 0
+        var inFence = false
+        var fenceMarker: Character?
+        let end = ns.length
+
+        while i < end {
+            if atLineStart(i, ns: ns), let marker = fenceMarkerCharacter(at: i, text: text) {
+                let lineEnd = NSMaxRange(LineHelpers.line(in: text, containing: i).range)
+                if lineEnd <= i { break }
+                if !inFence {
+                    inFence = true
+                    fenceMarker = marker
+                } else if fenceMarker == marker {
+                    inFence = false
+                    fenceMarker = nil
+                }
+                if limit >= i && limit < lineEnd {
+                    break
+                }
+                i = lineEnd
+                continue
+            }
+
+            if inFence {
+                let line = LineHelpers.line(in: text, containing: i)
+                let lineEnd = NSMaxRange(line.range)
+                if lineEnd <= i { break }
+                if limit >= line.range.location && limit < lineEnd {
+                    result.suppressed = true
+                    break
+                }
+                i = lineEnd
+                continue
+            }
+
+            if i >= limit { break }
+
+            if match("<!--", at: i, ns: ns) {
+                let closer = indexOf("-->", from: i + 4, ns: ns)
+                let commentEnd = closer.map { $0 + 3 } ?? end
+                let contains = limit >= i && (closer == nil ? limit <= end : limit < commentEnd)
+                if contains {
+                    result.suppressed = true
+                    break
+                }
+                i = commentEnd
+                continue
+            }
+
+            if ns.character(atUTF16Offset: i) == "`" {
+                let run = runLength("`", at: i, ns: ns)
+                if let close = backtickCloser(length: run, from: i + run, ns: ns) {
+                    if limit > i + run && limit <= close {
+                        result.suppressed = true
+                        break
+                    }
+                    let spanEnd = close + run
+                    if spanEnd <= limit {
+                        i = spanEnd
+                        continue
+                    }
+                    break
+                }
+                let runEnd = i + run
+                if limit > i && limit < runEnd { break }
+                i = runEnd
+                continue
+            }
+
+            if ns.character(atUTF16Offset: i) == "<" {
+                switch parseTag(at: i, ns: ns, limit: limit) {
+                case .tag(let kind, let tagEnd):
+                    apply(kind, to: &result)
+                    i = tagEnd
+                    continue
+                case .hideRest:
+                    result.suppressed = true
+                    return result
+                case .notATag:
+                    break
+                }
+            }
+
+            i += 1
+        }
+
+        if LineHelpers.locationIsInsideFence(in: text, location: limit) {
+            result.suppressed = true
+        }
+        return result
+    }
+
+    private static func apply(_ kind: TagKind, to result: inout Walk) {
+        switch kind {
+        case .open(let name, let push):
+            if push { result.stack.append(name) }
+        case .close(let name):
+            if let index = result.stack.lastIndex(where: {
+                $0.compare(name, options: .caseInsensitive) == .orderedSame
+            }) {
+                result.stack.removeSubrange(index..<result.stack.endIndex)
+            }
+        case .skip:
+            break
+        }
+    }
+
+    private static func parseTag(at start: Int, ns: NSString, limit: Int) -> TagParse {
+        var j = start + 1
+        guard j < limit, let first = ns.character(atUTF16Offset: j) else { return .notATag }
+
+        let closing = first == "/"
+        if closing {
+            j += 1
+            guard j < limit, let nameStart = ns.character(atUTF16Offset: j), isNameStart(nameStart) else {
+                return .notATag
+            }
+            let name = readName(from: &j, first: nameStart, ns: ns, limit: limit)
+            while j < limit, let c = ns.character(atUTF16Offset: j), c == " " || c == "\t" || c == "\n" || c == "\r" {
+                j += 1
+            }
+            guard j < limit, ns.character(atUTF16Offset: j) == ">" else { return .notATag }
+            return .tag(.close(name), end: j + 1)
+        }
+
+        if first == "!" || first == "?" {
+            guard let gt = indexOf(">", from: j, to: limit, ns: ns) else { return .notATag }
+            return .tag(.skip, end: gt + 1)
+        }
+        guard isNameStart(first) else { return .notATag }
+        let name = readName(from: &j, first: first, ns: ns, limit: limit)
+        guard j < limit, let next = ns.character(atUTF16Offset: j) else { return .notATag }
+
+        if next == ">" {
+            let push = !voidNames.contains(name.lowercased())
+            return .tag(.open(name, push: push), end: j + 1)
+        }
+        if next == "/" {
+            guard j + 1 < limit, ns.character(atUTF16Offset: j + 1) == ">" else { return .notATag }
+            return .tag(.open(name, push: false), end: j + 2)
+        }
+        guard next == " " || next == "\t" || next == "\n" || next == "\r" else { return .notATag }
+
+        var quote: Character?
+        while j < limit {
+            guard let c = ns.character(atUTF16Offset: j) else { break }
+            if let q = quote {
+                if c == q { quote = nil }
+                j += 1
+                continue
+            }
+            if c == "\"" || c == "'" {
+                quote = c
+                j += 1
+                continue
+            }
+            if c == ">" {
+                let selfClosing = j > start && ns.character(atUTF16Offset: j - 1) == "/"
+                let push = !selfClosing && !voidNames.contains(name.lowercased())
+                return .tag(.open(name, push: push), end: j + 1)
+            }
+            j += 1
+        }
+        if quote != nil { return .hideRest }
+        return .notATag
+    }
+
+    private static func readName(from j: inout Int, first: Character, ns: NSString, limit: Int) -> String {
+        var name = String(first)
+        j += 1
+        while j < limit, let c = ns.character(atUTF16Offset: j), isNameChar(c) {
+            name.append(c)
+            j += 1
+        }
+        return name
+    }
+
+    private static func isNameStart(_ c: Character) -> Bool {
+        c.isASCII && c.isLetter
+    }
+
+    private static func isNameChar(_ c: Character) -> Bool {
+        c.isASCII && (c.isLetter || c.isNumber || c == "-" || c == ":")
+    }
+
+    private static func fenceMarkerCharacter(at index: Int, text: String) -> Character? {
+        let line = LineHelpers.line(in: text, containing: index)
+        guard line.range.location == index else { return nil }
+        guard let fence = LineHelpers.isFenceLine(line.content) else { return nil }
+        return fence.marker.first
+    }
+
+    private static func atLineStart(_ index: Int, ns: NSString) -> Bool {
+        if index == 0 { return true }
+        guard let prev = ns.character(atUTF16Offset: index - 1) else { return false }
+        if prev == "\n" { return true }
+        if prev == "\r" { return ns.character(atUTF16Offset: index) != "\n" }
+        return false
+    }
+
+    private static func match(_ needle: String, at index: Int, ns: NSString) -> Bool {
+        let length = (needle as NSString).length
+        guard index >= 0, index + length <= ns.length else { return false }
+        return ns.substring(with: NSRange(location: index, length: length)) == needle
+    }
+
+    private static func indexOf(_ needle: String, from: Int, ns: NSString) -> Int? {
+        indexOf(needle, from: from, to: ns.length, ns: ns)
+    }
+
+    private static func indexOf(_ needle: String, from: Int, to end: Int, ns: NSString) -> Int? {
+        let length = (needle as NSString).length
+        guard from >= 0, length > 0, from + length <= end, end <= ns.length else { return nil }
+        let found = ns.range(of: needle, options: [], range: NSRange(location: from, length: end - from))
+        guard found.location != NSNotFound else { return nil }
+        return found.location
+    }
+
+    private static func runLength(_ character: Character, at index: Int, ns: NSString) -> Int {
+        var i = index
+        while i < ns.length, ns.character(atUTF16Offset: i) == character {
+            i += 1
+        }
+        return i - index
+    }
+
+    private static func backtickCloser(length: Int, from: Int, ns: NSString) -> Int? {
+        var i = from
+        while i < ns.length {
+            if ns.character(atUTF16Offset: i) == "`" {
+                let run = runLength("`", at: i, ns: ns)
+                if run == length { return i }
+                i += run
+            } else {
+                i += 1
+            }
+        }
+        return nil
+    }
+}

@@ -1,0 +1,98 @@
+import XCTest
+@testable import MarkdownEditing
+
+final class HTMLTagClosingTests: XCTestCase {
+    private func open(
+        _ text: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> String? {
+        let ns = text as NSString
+        let marker = ns.range(of: "|")
+        XCTAssertNotEqual(marker.location, NSNotFound, file: file, line: line)
+        let stripped = ns.replacingCharacters(in: marker, with: "")
+        return HTMLTagClosing.openTagName(in: stripped, before: marker.location)
+    }
+
+    func testNearestOpenTag() {
+        XCTAssertEqual(open("<div>|"), "div")
+        XCTAssertEqual(open("<div><p>|"), "p")
+        XCTAssertEqual(open("<div><p></p>|"), "div")
+    }
+
+    func testAttributesAndSpelling() {
+        XCTAssertEqual(open("<div class=\"x\" title=\"a>b\">|"), "div")
+        XCTAssertEqual(open("<DIV>|"), "DIV")
+        XCTAssertNil(open("<div></DIV>|"))
+        XCTAssertEqual(open("<my-widget>|"), "my-widget")
+        XCTAssertEqual(open("<svg:rect>|"), "svg:rect")
+    }
+
+    func testNestingAndMismatches() {
+        XCTAssertEqual(open("<div><div></div>|"), "div")
+        XCTAssertNil(open("<div><span></div>|"))
+        XCTAssertEqual(open("<div></span>|"), "div")
+    }
+
+    func testNothingOpen() {
+        XCTAssertNil(open("|"))
+        XCTAssertNil(open("hello|"))
+        XCTAssertNil(open("< div>|"))
+        XCTAssertNil(open("<https://example.com>|"))
+        XCTAssertNil(open("<3|"))
+    }
+
+    func testVoidAndSelfClosing() {
+        XCTAssertNil(open("<br>|"))
+        XCTAssertNil(open("<img src=\"a.jpg\">|"))
+        XCTAssertNil(open("<br />|"))
+        XCTAssertNil(open("<br/>|"))
+        XCTAssertNil(open("<div />|"))
+        XCTAssertEqual(open("<div><br>|"), "div")
+        XCTAssertNil(open("<BR>|"))
+    }
+
+    func testDeclarationsDoNotPush() {
+        XCTAssertNil(open("<!DOCTYPE html>|"))
+        XCTAssertEqual(open("<!DOCTYPE html><div>|"), "div")
+        XCTAssertEqual(open("<?xml version=\"1.0\"?><div>|"), "div")
+    }
+
+    func testNewlineAndUnclosedQuote() {
+        XCTAssertEqual(open("<div\n class=\"x\">|"), "div")
+        XCTAssertNil(open("<div title=\"oops <p>|"))
+    }
+
+    func testFences() {
+        let fence = String(repeating: "`", count: 3)
+        XCTAssertNil(open(fence + "\n<div>\n" + fence + "\n|"))
+        XCTAssertNil(open(fence + "\n|\n" + fence + "\n"))
+        XCTAssertNil(open(fence + "\n<p>|"))
+        XCTAssertEqual(open("<div>\n" + fence + "|"), "div")
+    }
+
+    func testTriggerInsideSkippedRegionIgnoresOuterTags() {
+        let fence = String(repeating: "`", count: 3)
+        XCTAssertNil(open("<section>`<div>|`"))
+        XCTAssertNil(open("<section>\n" + fence + "\n|\n" + fence))
+        XCTAssertNil(open("<section><!-- |"))
+    }
+
+    func testInlineCode() {
+        XCTAssertNil(open("`<div>`|"))
+        XCTAssertEqual(open("` <div>|"), "div")
+        XCTAssertNil(open("`\n<div>\n`|"))
+        XCTAssertNil(open("``<div>``|"))
+        XCTAssertEqual(open("``<div>`|"), "div")
+    }
+
+    func testComments() {
+        XCTAssertNil(open("<!-- <div> -->|"))
+        XCTAssertNil(open("<!-- <div>|"))
+    }
+
+    func testOrdinaryMarkdownLines() {
+        XCTAssertEqual(open("> <div>|"), "div")
+        XCTAssertEqual(open("    <div>|"), "div")
+    }
+}
