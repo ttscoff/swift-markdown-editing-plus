@@ -30,9 +30,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
-## [1.0.0] - 2026-12-08
+## [1.0.1] - 2026-12-09
 
-[1.0.0]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.0
+### Changed
+
+- Demo **toolbar** uses menus for Focus, Typewriter, and Insert, and a gear for Settings
+- **Command-Return** continues a list, quote, fence, or table from the end of the current line
+
+### New
+
+- **Syntax theme** JSON sets heading, emphasis, bold, italic, code, link, quote, list, and fence colors
+- **Blockquote** shortcuts add or remove one level with Shift-Command-> and Shift-Command-<, with a space between markers (`> > text`)
+- **HTML comment** shortcut Command-/ wraps the selection, or inserts `<!-- -->` and places the caret inside
+- **Comment** highlighting colors `<!-- -->` spans, and syntax theme JSON can set a comment color
+- Demo **syntax themes** System, Ink, Signal, and Hearth, plus a Hearth editor theme with a cream page and brown text
+- **Indent** shortcuts Command-] and Command-[ indent and outdent the current line or selection
+- **Split the selection into one caret per line** with Control-Shift-L.
+- **Image drop** inserts ![name](path) for a dropped image, relative to the saved document
+- **Shift-Command-K** inserts an image link, the same edit as Command-K with a leading !
+- **Plain typing, Return, Tab, delete, and arrows apply at every caret.**
+- **Command-click places another caret.**
+- **Option-drag selects the on-screen rectangle.**
+- **Split into Lines** is in the Markdown menu, on Control-Shift-L.
+
+### Fixed
+
+- **Character pairing** no longer inserts a closer when a non-whitespace character is immediately to the right of the caret
+- **Line numbers** stay beside each line while scrolling, including larger headings
+- **Typewriter** mode keeps the text clickable and shows an I-beam
+- Demo **Settings** gear opens the window, and Command-W closes it when that window is focused
+- **Emoji** in the text no longer stops pairing, wiki titles, selection, emphasis, or paste
+- **Return** adds an empty table row only under a header and dash separator, including tables without outer pipes
+- **Table cleanup** keeps alignment colons such as :--- and :---:
+- **Shift-Command-L** cycles every line in the selection at once and leaves indented paragraphs under a list alone
+
+## [1.0.0] - 2026-12-08
 
 ### New
 
@@ -84,3 +116,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tab** reaches the text view instead of moving SwiftUI focus
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
+
+[1.0.1]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.1
+[1.0.0]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.0

@@ -93,7 +93,7 @@ With drop-in `MarkdownTextView`, override `keyDown(with:)` the same way (it call
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ttscoff/swift-markdown-editing-plus.git", from: "1.0.0")
+    .package(url: "https://github.com/ttscoff/swift-markdown-editing-plus.git", from: "1.0.1")
 ]
 ```
 
