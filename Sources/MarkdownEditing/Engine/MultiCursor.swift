@@ -3,10 +3,13 @@ import Foundation
 public struct MultiCursor: Equatable, Sendable {
     public var range: NSRange
     public var preferredX: CGFloat?
+    /// The end that stays put while Shift extends the range. A caret's anchor is its location.
+    public var anchor: Int
 
-    public init(range: NSRange, preferredX: CGFloat? = nil) {
+    public init(range: NSRange, preferredX: CGFloat? = nil, anchor: Int? = nil) {
         self.range = range
         self.preferredX = preferredX
+        self.anchor = anchor ?? range.location
     }
 }
 
@@ -30,8 +33,9 @@ public enum MultiCursorEngine {
             if NSMaxRange(range) > length { range.length = length - range.location }
             let pieces = withoutLineBreak(range, in: text)
             for piece in pieces {
+                let pieceAnchor = min(max(cursor.anchor, piece.location), NSMaxRange(piece))
                 tagged.append(Tagged(
-                    cursor: MultiCursor(range: piece, preferredX: cursor.preferredX),
+                    cursor: MultiCursor(range: piece, preferredX: cursor.preferredX, anchor: pieceAnchor),
                     sources: [index]
                 ))
             }
@@ -56,6 +60,12 @@ public enum MultiCursorEngine {
                 } else if !primaryInLast {
                     combined.cursor.preferredX = last.cursor.preferredX ?? item.cursor.preferredX
                 }
+                let unionStart = combined.cursor.range.location
+                let unionEnd = NSMaxRange(combined.cursor.range)
+                let candidates = primaryInIncoming
+                    ? [item.cursor.anchor, last.cursor.anchor]
+                    : [last.cursor.anchor, item.cursor.anchor]
+                combined.cursor.anchor = candidates.first { $0 == unionStart || $0 == unionEnd } ?? unionStart
                 merged[merged.count - 1] = combined
             } else {
                 merged.append(item)
@@ -436,6 +446,68 @@ public enum MultiCursorEngine {
         )
     }
 
+    public static func extendLeft(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        extend(cursors, primaryIndex: primaryIndex, in: text) { loc, ns in
+            guard loc > 0 else { return loc }
+            return ns.rangeOfComposedCharacterSequence(at: loc - 1).location
+        }
+    }
+
+    public static func extendRight(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        extend(cursors, primaryIndex: primaryIndex, in: text) { loc, ns in
+            guard loc < ns.length else { return loc }
+            return NSMaxRange(ns.rangeOfComposedCharacterSequence(at: loc))
+        }
+    }
+
+    public static func extendWordLeft(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        extend(cursors, primaryIndex: primaryIndex, in: text) { loc, _ in
+            wordDeleteStart(before: loc, in: text) ?? loc
+        }
+    }
+
+    public static func extendWordRight(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        extend(cursors, primaryIndex: primaryIndex, in: text) { loc, _ in
+            wordDeleteEnd(after: loc, in: text) ?? loc
+        }
+    }
+
+    public static func extendToLineStart(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        extend(cursors, primaryIndex: primaryIndex, in: text) { loc, ns in
+            lineLimits(containing: loc, in: ns).0
+        }
+    }
+
+    public static func extendToLineEnd(
+        cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        extend(cursors, primaryIndex: primaryIndex, in: text) { loc, ns in
+            lineLimits(containing: loc, in: ns).1
+        }
+    }
+
     public static func placingCarets(
         _ cursors: [MultiCursor],
         primaryIndex: Int,
@@ -452,6 +524,50 @@ public enum MultiCursorEngine {
     }
 
     private enum CollapseEdge { case start, end }
+
+    private static func extend(
+        _ cursors: [MultiCursor],
+        primaryIndex: Int,
+        in text: String,
+        advance: (Int, NSString) -> Int
+    ) -> (cursors: [MultiCursor], primaryIndex: Int) {
+        let ns = text as NSString
+        let next = cursors.map { cursor -> MultiCursor in
+            let anchor = min(max(0, cursor.anchor), ns.length)
+            let active = activeEnd(of: cursor, length: ns.length)
+            let dest = clamp(advance(active, ns), toLineOf: anchor, in: ns)
+            let start = min(anchor, dest)
+            let end = max(anchor, dest)
+            return MultiCursor(range: NSRange(location: start, length: end - start), anchor: anchor)
+        }
+        return normalized(next, primaryIndex: primaryIndex, in: text)
+    }
+
+    private static func activeEnd(of cursor: MultiCursor, length: Int) -> Int {
+        let range = cursor.range
+        if range.length == 0 { return min(max(0, range.location), length) }
+        if cursor.anchor >= NSMaxRange(range) { return range.location }
+        return NSMaxRange(range)
+    }
+
+    /// A selection stays on the anchor's line. The caret may sit on the line break, and the range does not include it.
+    private static func clamp(_ destination: Int, toLineOf anchor: Int, in ns: NSString) -> Int {
+        let limits = lineLimits(containing: anchor, in: ns)
+        return min(max(destination, limits.0), limits.1)
+    }
+
+    private static func lineLimits(containing index: Int, in ns: NSString) -> (Int, Int) {
+        let length = ns.length
+        if length == 0 { return (0, 0) }
+        if index >= length {
+            let previous = ns.character(at: length - 1)
+            if previous == 0x0A || previous == 0x0D { return (length, length) }
+            let content = contentRange(of: ns.lineRange(for: NSRange(location: length - 1, length: 0)), in: ns)
+            return (content.location, NSMaxRange(content))
+        }
+        let content = contentRange(of: ns.lineRange(for: NSRange(location: max(0, index), length: 0)), in: ns)
+        return (content.location, NSMaxRange(content))
+    }
 
     private static func step(
         _ cursors: [MultiCursor],

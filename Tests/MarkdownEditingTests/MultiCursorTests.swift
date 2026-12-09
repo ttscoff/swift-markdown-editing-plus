@@ -347,4 +347,106 @@ final class MultiCursorTests: XCTestCase {
         XCTAssertEqual(merged.cursors.count, 1)
         XCTAssertEqual(merged.cursors[0].range, NSRange(location: 0, length: 4))
     }
+
+    func testExtendWordRightSelectsTheNextWordAtEveryCaret() {
+        let text = "one two\nalpha beta"
+        let result = MultiCursorEngine.extendWordRight(
+            cursors: [
+                MultiCursor(range: NSRange(location: 0, length: 0)),
+                MultiCursor(range: NSRange(location: 8, length: 0))
+            ],
+            primaryIndex: 1,
+            in: text
+        )
+        XCTAssertEqual(result.cursors.map(\.range), [
+            NSRange(location: 0, length: 3),
+            NSRange(location: 8, length: 5)
+        ])
+        XCTAssertEqual(result.cursors.map(\.anchor), [0, 8])
+    }
+
+    func testExtendWordRightAgainGrowsFromTheSameAnchor() {
+        let text = "one two\nalpha beta"
+        let first = MultiCursorEngine.extendWordRight(
+            cursors: [
+                MultiCursor(range: NSRange(location: 0, length: 0)),
+                MultiCursor(range: NSRange(location: 8, length: 0))
+            ],
+            primaryIndex: 1,
+            in: text
+        )
+        let second = MultiCursorEngine.extendWordRight(
+            cursors: first.cursors,
+            primaryIndex: first.primaryIndex,
+            in: text
+        )
+        XCTAssertEqual(second.cursors.map(\.range), [
+            NSRange(location: 0, length: 7),
+            NSRange(location: 8, length: 10)
+        ])
+        XCTAssertEqual(second.cursors.map(\.anchor), [0, 8])
+    }
+
+    func testExtendWordLeftKeepsTheAnchorAtTheOriginalCaret() {
+        let result = MultiCursorEngine.extendWordLeft(
+            cursors: [MultiCursor(range: NSRange(location: 11, length: 0))],
+            primaryIndex: 0,
+            in: "hello world"
+        )
+        XCTAssertEqual(result.cursors[0].range, NSRange(location: 6, length: 5))
+        XCTAssertEqual(result.cursors[0].anchor, 11)
+    }
+
+    func testExtendLeftPastTheAnchorFlipsTheSelection() {
+        let text = "abcdef"
+        let right = MultiCursorEngine.extendRight(
+            cursors: [MultiCursor(range: NSRange(location: 2, length: 0))],
+            primaryIndex: 0,
+            in: text
+        )
+        XCTAssertEqual(right.cursors[0].range, NSRange(location: 2, length: 1))
+        let back = MultiCursorEngine.extendLeft(
+            cursors: right.cursors,
+            primaryIndex: 0,
+            in: text
+        )
+        XCTAssertEqual(back.cursors[0].range, NSRange(location: 2, length: 0))
+        let flipped = MultiCursorEngine.extendLeft(
+            cursors: back.cursors,
+            primaryIndex: 0,
+            in: text
+        )
+        XCTAssertEqual(flipped.cursors[0].range, NSRange(location: 1, length: 1))
+        XCTAssertEqual(flipped.cursors[0].anchor, 2)
+    }
+
+    func testExtendRightStopsBeforeTheLineBreak() {
+        let across = MultiCursorEngine.extendWordRight(
+            cursors: [MultiCursor(range: NSRange(location: 0, length: 0))],
+            primaryIndex: 0,
+            in: "ab\ncd"
+        )
+        XCTAssertEqual(across.cursors[0].range, NSRange(location: 0, length: 2))
+        let onBreak = MultiCursorEngine.extendRight(
+            cursors: [MultiCursor(range: NSRange(location: 2, length: 0))],
+            primaryIndex: 0,
+            in: "ab\ncd"
+        )
+        XCTAssertEqual(onBreak.cursors[0].range, NSRange(location: 2, length: 0))
+    }
+
+    func testExtendToLineEndSelectsTheRestOfEachLine() {
+        let result = MultiCursorEngine.extendToLineEnd(
+            cursors: [
+                MultiCursor(range: NSRange(location: 0, length: 0)),
+                MultiCursor(range: NSRange(location: 6, length: 0))
+            ],
+            primaryIndex: 1,
+            in: "ab cd\nef"
+        )
+        XCTAssertEqual(result.cursors.map(\.range), [
+            NSRange(location: 0, length: 5),
+            NSRange(location: 6, length: 2)
+        ])
+    }
 }

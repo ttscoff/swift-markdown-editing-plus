@@ -202,6 +202,18 @@ extension MarkdownEditingController {
             moved = visualMove(down: false, in: textView)
         case "moveDown:":
             moved = visualMove(down: true, in: textView)
+        case "moveLeftAndModifySelection:":
+            moved = MultiCursorEngine.extendLeft(cursors: multiCursor, primaryIndex: multiCursorPrimary, in: text)
+        case "moveRightAndModifySelection:":
+            moved = MultiCursorEngine.extendRight(cursors: multiCursor, primaryIndex: multiCursorPrimary, in: text)
+        case "moveWordLeftAndModifySelection:", "moveWordBackwardAndModifySelection:":
+            moved = MultiCursorEngine.extendWordLeft(cursors: multiCursor, primaryIndex: multiCursorPrimary, in: text)
+        case "moveWordRightAndModifySelection:", "moveWordForwardAndModifySelection:":
+            moved = MultiCursorEngine.extendWordRight(cursors: multiCursor, primaryIndex: multiCursorPrimary, in: text)
+        case "moveToBeginningOfLineAndModifySelection:", "moveToLeftEndOfLineAndModifySelection:":
+            moved = MultiCursorEngine.extendToLineStart(cursors: multiCursor, primaryIndex: multiCursorPrimary, in: text)
+        case "moveToEndOfLineAndModifySelection:", "moveToRightEndOfLineAndModifySelection:":
+            moved = MultiCursorEngine.extendToLineEnd(cursors: multiCursor, primaryIndex: multiCursorPrimary, in: text)
         default:
             return false
         }

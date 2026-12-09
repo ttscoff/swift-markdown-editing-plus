@@ -368,6 +368,34 @@ final class MultiCursorControllerTests: XCTestCase {
         return harness
     }
 
+    func testOptionShiftRightSelectsTheWordAtEveryCaret() {
+        let harness = MultiCursorHarness("one two\nalpha beta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertTrue(harness.controller.toggleMultiCursor(at: 8))
+        harness.textView.doCommand(by: #selector(NSTextView.moveWordRightAndModifySelection(_:)))
+        XCTAssertEqual(harness.controller.multiCursorRanges, [
+            NSRange(location: 0, length: 3),
+            NSRange(location: 8, length: 5)
+        ])
+        XCTAssertEqual(harness.textView.string, "one two\nalpha beta")
+        XCTAssertEqual(harness.textView.selectedRange(), NSRange(location: 8, length: 5))
+        XCTAssertTrue(harness.controller.handleMultiCursorInsert("X"))
+        XCTAssertEqual(harness.textView.string, "X two\nX beta")
+    }
+
+    func testShiftUpStillDropsTheExtraCarets() {
+        let harness = MultiCursorHarness("one two\nalpha beta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertTrue(harness.controller.toggleMultiCursor(at: 8))
+        let primary = harness.textView.selectedRange()
+        harness.textView.doCommand(by: #selector(NSTextView.moveUpAndModifySelection(_:)))
+        XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
+        let selection = harness.textView.selectedRange()
+        let caret = primary.location
+        XCTAssertTrue(selection.location == caret || NSMaxRange(selection) == caret)
+        XCTAssertGreaterThan(selection.length, 0)
+    }
+
     private func lineFragmentUsedRects(in textView: MarkdownTextView) throws -> [NSRect] {
         let layout = try XCTUnwrap(textView.layoutManager)
         let container = try XCTUnwrap(textView.textContainer)
