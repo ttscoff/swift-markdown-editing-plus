@@ -146,4 +146,27 @@ final class CaretStyleTests: XCTestCase {
             .none
         )
     }
+
+    func testFreshConfigurationIsTheSystemCaret() {
+        let config = MarkdownEditingConfiguration()
+        XCTAssertTrue(config.resolvedCaretStyle().isSystemDefault)
+    }
+
+    func testSetCaretStyleReplacesTheProvider() {
+        let config = MarkdownEditingConfiguration()
+        var redraws = 0
+        config.setCaretDisplayHandler { redraws += 1 }
+        config.bindCaretStyle { CaretStyle(shape: .block, motion: .steady) }
+        XCTAssertEqual(config.resolvedCaretStyle(), CaretStyle(shape: .block, motion: .steady))
+        config.setCaretStyle(CaretStyle(shape: .underline, motion: .pulse))
+        XCTAssertEqual(config.resolvedCaretStyle(), CaretStyle(shape: .underline, motion: .pulse))
+        XCTAssertEqual(redraws, 2)
+    }
+
+    func testBindClearsTheFixedStyle() {
+        let config = MarkdownEditingConfiguration()
+        config.setCaretStyle(CaretStyle(shape: .bar, color: CaretColor(red: 1, green: 0, blue: 0)))
+        config.bindCaretStyle { CaretStyle(motion: .steady) }
+        XCTAssertEqual(config.resolvedCaretStyle(), CaretStyle(motion: .steady))
+    }
 }
