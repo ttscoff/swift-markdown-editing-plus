@@ -222,16 +222,47 @@ public enum MultiCursorEngine {
         edit: (MultiCursor) -> (NSRange, String, Int)?
     ) -> MultiCursorChange {
         let order = cursors.enumerated().sorted { $0.element.range.location < $1.element.range.location }
+        struct Edit {
+            var source: Int
+            var range: NSRange
+            var text: String
+            var caret: Int
+        }
+        enum Step {
+            case edit(Int)
+            case keep(source: Int, location: Int)
+        }
+
+        var edits: [Edit] = []
+        var steps: [Step] = []
+        for (index, cursor) in order {
+            if let (range, string, caret) = edit(cursor), range.length > 0 || !string.isEmpty {
+                steps.append(.edit(edits.count))
+                edits.append(Edit(source: index, range: range, text: string, caret: caret))
+            } else {
+                steps.append(.keep(source: index, location: cursor.range.location))
+            }
+        }
+
+        let grouped = coalescedReplacementGroups(ranges: edits.map(\.range), empty: edits.map { $0.text.isEmpty })
         var replacements: [MultiCursorChange.Replacement] = []
         var next: [MultiCursor] = Array(repeating: MultiCursor(range: .init()), count: cursors.count)
         var runningDelta = 0
-        for (index, cursor) in order {
-            if let (range, string, caret) = edit(cursor), range.length > 0 || !string.isEmpty {
-                replacements.append(.init(range: range, text: string))
-                next[index] = MultiCursor(range: NSRange(location: caret + runningDelta, length: 0))
-                runningDelta += (string as NSString).length - range.length
-            } else {
-                next[index] = MultiCursor(range: NSRange(location: cursor.range.location + runningDelta, length: 0))
+        for step in steps {
+            switch step {
+            case let .keep(source, location):
+                next[source] = MultiCursor(range: NSRange(location: location + runningDelta, length: 0))
+            case let .edit(index):
+                let group = grouped[index]
+                guard index == group.leader else { continue }
+                let written = edits[index]
+                let caretBase = written.text.isEmpty ? group.range.location : written.caret
+                let caret = caretBase + runningDelta
+                for member in group.members {
+                    next[edits[member].source] = MultiCursor(range: NSRange(location: caret, length: 0))
+                }
+                replacements.append(.init(range: group.range, text: written.text))
+                runningDelta += (written.text as NSString).length - group.range.length
             }
         }
         replacements.sort { $0.range.location > $1.range.location }
@@ -241,6 +272,59 @@ public enum MultiCursorEngine {
             cursors: normalized.cursors,
             primaryIndex: normalized.primaryIndex
         )
+    }
+
+    /// Overlapping or nested empty deletions become one range. Non-empty edits stay separate.
+    private static func coalescedReplacementGroups(
+        ranges: [NSRange],
+        empty: [Bool]
+    ) -> [(leader: Int, range: NSRange, members: [Int])] {
+        struct Cluster {
+            var leader: Int
+            var range: NSRange
+            var members: [Int]
+        }
+
+        let count = ranges.count
+        var grouped = (0..<count).map { index in
+            (leader: index, range: ranges[index], members: [index])
+        }
+        let emptyIndices = (0..<count).filter { empty[$0] }.sorted { left, right in
+            let lhs = ranges[left]
+            let rhs = ranges[right]
+            if lhs.location != rhs.location { return lhs.location < rhs.location }
+            return left < right
+        }
+
+        var clusters: [Cluster] = []
+        for index in emptyIndices {
+            if let last = clusters.indices.last, rangesOverlap(clusters[last].range, ranges[index]) {
+                clusters[last].range = unionRange(clusters[last].range, ranges[index])
+                clusters[last].members.append(index)
+                if index < clusters[last].leader {
+                    clusters[last].leader = index
+                }
+            } else {
+                clusters.append(Cluster(leader: index, range: ranges[index], members: [index]))
+            }
+        }
+        for cluster in clusters {
+            let group = (leader: cluster.leader, range: cluster.range, members: cluster.members)
+            for member in cluster.members {
+                grouped[member] = group
+            }
+        }
+        return grouped
+    }
+
+    private static func rangesOverlap(_ lhs: NSRange, _ rhs: NSRange) -> Bool {
+        max(lhs.location, rhs.location) < min(NSMaxRange(lhs), NSMaxRange(rhs))
+    }
+
+    private static func unionRange(_ lhs: NSRange, _ rhs: NSRange) -> NSRange {
+        let location = min(lhs.location, rhs.location)
+        let end = max(NSMaxRange(lhs), NSMaxRange(rhs))
+        return NSRange(location: location, length: end - location)
     }
 
     private static func textAfter(

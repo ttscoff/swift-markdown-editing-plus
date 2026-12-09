@@ -161,7 +161,6 @@ final class MultiCursorTests: XCTestCase {
 
     func testDeleteBackwardGraphemeAndEmoji() {
         let text = "A👍B"
-        let caret = (text as NSString).length // after the emoji's two UTF-16 units plus B? place before B
         let emojiEnd = ("A👍" as NSString).length
         let cursors = [MultiCursor(range: NSRange(location: emojiEnd, length: 0))]
         let change = MultiCursorEngine.deletingBackward(cursors: cursors, primaryIndex: 0, in: text)
@@ -191,6 +190,23 @@ final class MultiCursorTests: XCTestCase {
         let cursors = [MultiCursor(range: NSRange(location: 3, length: 0))]
         let change = MultiCursorEngine.deletingWordBackward(cursors: cursors, primaryIndex: 0, in: "hello")
         XCTAssertEqual(change.replacements[0].range, NSRange(location: 0, length: 3))
+    }
+
+    func testDeleteWordBackwardOverlappingCaretsBecomeOneDeletion() {
+        let cursors = [
+            MultiCursor(range: NSRange(location: 2, length: 0)),
+            MultiCursor(range: NSRange(location: 6, length: 0))
+        ]
+        let change = MultiCursorEngine.deletingWordBackward(
+            cursors: cursors,
+            primaryIndex: 1,
+            in: "hello world"
+        )
+        XCTAssertEqual(change.replacements.count, 1)
+        XCTAssertEqual(change.replacements[0].range, NSRange(location: 0, length: 6))
+        XCTAssertEqual(change.replacements[0].text, "")
+        XCTAssertEqual(change.cursors.count, 1)
+        XCTAssertEqual(change.cursors[0].range, NSRange(location: 0, length: 0))
     }
 
     func testDeleteForwardAtEndIsNoOp() {
