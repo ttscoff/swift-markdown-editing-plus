@@ -271,7 +271,11 @@ extension MarkdownEditingController {
         return true
     }
 
-    public func setRectangularRanges(_ ranges: [NSRange], primaryIndex: Int) {
+    public func setRectangularRanges(
+        _ ranges: [NSRange],
+        primaryIndex: Int,
+        stillSelecting: Bool = false
+    ) {
         guard enabled(.multipleCursors), let textView else { return }
         endMultiCursorBurst()
         let text = textView.string
@@ -281,13 +285,17 @@ extension MarkdownEditingController {
         }
         if ranges.count == 1 {
             clearMultiCursor()
-            select(ranges[0])
+            select(ranges[0], stillSelecting: stillSelecting)
             return
         }
         let cursors = ranges.map { MultiCursor(range: $0) }
         let primary = min(max(0, primaryIndex), cursors.count - 1)
         let normalized = MultiCursorEngine.normalized(cursors, primaryIndex: primary, in: text)
-        installSession(normalized.cursors, primaryIndex: normalized.primaryIndex)
+        installSession(
+            normalized.cursors,
+            primaryIndex: normalized.primaryIndex,
+            stillSelecting: stillSelecting
+        )
     }
 
     public func clearMultiCursor() {
@@ -486,7 +494,7 @@ extension MarkdownEditingController {
         return true
     }
 
-    private func install(cursors: [MultiCursor], primaryIndex: Int) {
+    private func install(cursors: [MultiCursor], primaryIndex: Int, stillSelecting: Bool = false) {
         let wasUpdating = updatingMultiCursor
         updatingMultiCursor = true
         defer {
@@ -502,7 +510,11 @@ extension MarkdownEditingController {
         }
         let primary = min(max(0, primaryIndex), cursors.count - 1)
         multiCursorPrimary = primary
-        textView.setSelectedRange(clamped(cursors[primary].range, to: textView.string))
+        textView.setSelectedRange(
+            clamped(cursors[primary].range, to: textView.string),
+            affinity: .downstream,
+            stillSelecting: stillSelecting
+        )
         refreshMultiCursorChrome()
     }
 
@@ -512,22 +524,30 @@ extension MarkdownEditingController {
     }
 
     /// Fewer than two carets ends the session and selects the survivor.
-    private func installSession(_ cursors: [MultiCursor], primaryIndex: Int) {
+    private func installSession(
+        _ cursors: [MultiCursor],
+        primaryIndex: Int,
+        stillSelecting: Bool = false
+    ) {
         if cursors.count < 2 {
             clearMultiCursor()
             if let only = cursors.first {
-                select(only.range)
+                select(only.range, stillSelecting: stillSelecting)
             }
             return
         }
-        install(cursors: cursors, primaryIndex: primaryIndex)
+        install(cursors: cursors, primaryIndex: primaryIndex, stillSelecting: stillSelecting)
     }
 
-    private func select(_ range: NSRange) {
+    private func select(_ range: NSRange, stillSelecting: Bool = false) {
         guard let textView else { return }
         let wasUpdating = updatingMultiCursor
         updatingMultiCursor = true
-        textView.setSelectedRange(clamped(range, to: textView.string))
+        textView.setSelectedRange(
+            clamped(range, to: textView.string),
+            affinity: .downstream,
+            stillSelecting: stillSelecting
+        )
         if !wasUpdating {
             updatingMultiCursor = false
         }

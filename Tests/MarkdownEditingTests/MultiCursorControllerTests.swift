@@ -8,17 +8,37 @@ final class MultiCursorHarness {
     let textView: MarkdownTextView
     var controller: MarkdownEditingController { textView.markdownController }
 
-    init(_ text: String) {
+    init(
+        _ text: String,
+        frame: NSRect = NSRect(x: 0, y: 0, width: 480, height: 320),
+        textView: MarkdownTextView? = nil
+    ) {
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
+            contentRect: NSRect(x: 0, y: 0, width: frame.width, height: frame.height),
             styleMask: [.titled, .resizable],
             backing: .buffered,
             defer: false
         )
-        textView = MarkdownTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
-        textView.string = text
-        textView.allowsUndo = true
-        window.contentView = textView
+        let view = textView ?? MarkdownTextView(frame: frame)
+        view.frame = frame
+        view.string = text
+        view.allowsUndo = true
+        self.textView = view
+        window.contentView = view
+    }
+}
+
+/// Records the stillSelecting flag passed to the text view during a rectangle drag.
+private final class StillSelectingSpy: MarkdownTextView {
+    var stillSelectingFlags: [Bool] = []
+
+    override func setSelectedRange(
+        _ charRange: NSRange,
+        affinity: NSSelectionAffinity,
+        stillSelecting: Bool
+    ) {
+        stillSelectingFlags.append(stillSelecting)
+        super.setSelectedRange(charRange, affinity: affinity, stillSelecting: stillSelecting)
     }
 }
 
@@ -217,6 +237,82 @@ final class MultiCursorControllerTests: XCTestCase {
         XCTAssertEqual(harness.controller.multiCursorRanges.map(\.location), [0, 5])
     }
 
+    func testCommandClickInRightMarginStaysOnThatLine() throws {
+        let frame = NSRect(x: 0, y: 0, width: 480, height: 200)
+        let harness = MultiCursorHarness("aaaa\nbbbb", frame: frame)
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let lines = try lineFragmentUsedRects(in: harness.textView)
+        let first = try XCTUnwrap(lines.first)
+        let point = windowPoint(
+            in: harness.textView,
+            containerPoint: NSPoint(x: first.maxX + 30, y: first.midY)
+        )
+        harness.textView.mouseDown(with: try mouseEvent(
+            .leftMouseDown,
+            at: point,
+            flags: .command,
+            window: harness.window
+        ))
+        harness.textView.mouseUp(with: try mouseEvent(
+            .leftMouseUp,
+            at: point,
+            flags: .command,
+            window: harness.window
+        ))
+        XCTAssertEqual(harness.controller.multiCursorRanges.map(\.location), [0, 4])
+        XCTAssertTrue(harness.controller.multiCursorRanges.allSatisfy { $0.length == 0 })
+    }
+
+    func testOptionDragIncludesTrailingBlankLineOnlyWhenTheBoxCoversIt() throws {
+        let frame = NSRect(x: 0, y: 0, width: 480, height: 200)
+        let covered = try optionDrag("aaaa\n", frame: frame, intoBlankLine: true)
+        let length = ("aaaa\n" as NSString).length
+        let carets = covered.controller.multiCursorRanges.filter { $0.length == 0 }.map(\.location).sorted()
+        XCTAssertEqual(carets, [4, length])
+
+        let textOnly = try optionDrag("aaaa\n", frame: frame, intoBlankLine: false)
+        XCTAssertTrue(textOnly.controller.multiCursorRanges.isEmpty)
+        XCTAssertEqual(textOnly.textView.selectedRange(), NSRange(location: 4, length: 0))
+    }
+
+    func testRectangleDragKeepsTheSessionUntilMouseUp() throws {
+        let frame = NSRect(x: 0, y: 0, width: 480, height: 200)
+        let spy = StillSelectingSpy(frame: frame)
+        let harness = MultiCursorHarness("alpha\nbeta\ngamma", frame: frame, textView: spy)
+        let layout = try XCTUnwrap(harness.textView.layoutManager)
+        let container = try XCTUnwrap(harness.textView.textContainer)
+        layout.ensureLayout(for: container)
+        let start = try windowPoint(in: harness.textView, line: 0, atEnd: false)
+        let middle = try windowPoint(in: harness.textView, line: 1, atEnd: true)
+        let end = try windowPoint(in: harness.textView, line: 2, atEnd: true)
+        harness.textView.mouseDown(with: try mouseEvent(
+            .leftMouseDown,
+            at: start,
+            flags: .option,
+            window: harness.window
+        ))
+        spy.stillSelectingFlags.removeAll()
+        harness.textView.mouseDragged(with: try mouseEvent(
+            .leftMouseDragged,
+            at: middle,
+            flags: [],
+            window: harness.window
+        ))
+        XCTAssertTrue(harness.controller.multiCursorIsActive())
+        XCTAssertGreaterThanOrEqual(harness.controller.multiCursorRanges.count, 2)
+        XCTAssertFalse(spy.stillSelectingFlags.isEmpty)
+        XCTAssertTrue(spy.stillSelectingFlags.allSatisfy { $0 })
+        harness.textView.mouseUp(with: try mouseEvent(
+            .leftMouseUp,
+            at: end,
+            flags: [],
+            window: harness.window
+        ))
+        XCTAssertEqual(spy.stillSelectingFlags.last, false)
+        XCTAssertTrue(harness.controller.multiCursorIsActive())
+        XCTAssertGreaterThanOrEqual(harness.controller.multiCursorRanges.count, 2)
+    }
+
     func testOptionClickWithoutMovementPlacesOneCaret() throws {
         let harness = MultiCursorHarness("hello")
         harness.textView.setSelectedRange(NSRange(location: 0, length: 4))
@@ -225,6 +321,70 @@ final class MultiCursorControllerTests: XCTestCase {
         harness.textView.mouseUp(with: try mouseEvent(.leftMouseUp, at: point, flags: [], window: harness.window))
         XCTAssertTrue(harness.controller.multiCursorRanges.isEmpty)
         XCTAssertEqual(harness.textView.selectedRange(), NSRange(location: 5, length: 0))
+    }
+
+    private func optionDrag(
+        _ text: String,
+        frame: NSRect,
+        intoBlankLine: Bool
+    ) throws -> MultiCursorHarness {
+        let harness = MultiCursorHarness(text, frame: frame)
+        let layout = try XCTUnwrap(harness.textView.layoutManager)
+        let container = try XCTUnwrap(harness.textView.textContainer)
+        layout.ensureLayout(for: container)
+        let lines = try lineFragmentUsedRects(in: harness.textView)
+        let textLine = try XCTUnwrap(lines.first)
+        let extra = layout.extraLineFragmentUsedRect
+        XCTAssertGreaterThan(extra.height, 0)
+        let x = textLine.maxX + 30
+        let start = windowPoint(
+            in: harness.textView,
+            containerPoint: NSPoint(x: x, y: textLine.midY)
+        )
+        let endY = intoBlankLine ? extra.midY : textLine.midY
+        let endX = intoBlankLine ? x : x + 12
+        let end = windowPoint(
+            in: harness.textView,
+            containerPoint: NSPoint(x: endX, y: endY)
+        )
+        harness.textView.mouseDown(with: try mouseEvent(
+            .leftMouseDown,
+            at: start,
+            flags: .option,
+            window: harness.window
+        ))
+        harness.textView.mouseDragged(with: try mouseEvent(
+            .leftMouseDragged,
+            at: end,
+            flags: [],
+            window: harness.window
+        ))
+        harness.textView.mouseUp(with: try mouseEvent(
+            .leftMouseUp,
+            at: end,
+            flags: [],
+            window: harness.window
+        ))
+        return harness
+    }
+
+    private func lineFragmentUsedRects(in textView: MarkdownTextView) throws -> [NSRect] {
+        let layout = try XCTUnwrap(textView.layoutManager)
+        let container = try XCTUnwrap(textView.textContainer)
+        layout.ensureLayout(for: container)
+        var rects: [NSRect] = []
+        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, used, _, _, _ in
+            rects.append(used)
+        }
+        return rects
+    }
+
+    private func windowPoint(in textView: MarkdownTextView, containerPoint: NSPoint) -> NSPoint {
+        let point = NSPoint(
+            x: containerPoint.x + textView.textContainerOrigin.x,
+            y: containerPoint.y + textView.textContainerOrigin.y
+        )
+        return textView.convert(point, to: nil)
     }
 
     private func windowPoint(in textView: MarkdownTextView, line: Int, atEnd: Bool) throws -> NSPoint {

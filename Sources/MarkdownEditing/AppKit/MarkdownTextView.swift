@@ -406,12 +406,16 @@ open class MarkdownTextView: NSTextView {
         if trackingRectangle {
             let samePoint = event.locationInWindow == rectangularDownWindowPoint
             let placeOneCaret = !rectangularDragMoved || samePoint
+            // Clear first so the release rebuild installs with stillSelecting false.
+            // Drag steps install while this flag is still true.
             trackingRectangle = false
             rectangularDragMoved = false
             if placeOneCaret {
                 markdownController.clearMultiCursor()
                 let index = insertionIndex(for: event)
                 setSelectedRange(NSRange(location: index, length: 0))
+            } else {
+                updateRectangularSelection(with: event)
             }
             return
         }
@@ -885,7 +889,8 @@ extension MarkdownTextView {
         }
         markdownController.setRectangularRanges(
             ranges,
-            primaryIndex: primaryFragmentIndex(in: fragments, pointerY: point.y)
+            primaryIndex: primaryFragmentIndex(in: fragments, pointerY: point.y),
+            stillSelecting: trackingRectangle
         )
     }
 
@@ -905,6 +910,17 @@ extension MarkdownTextView {
             let pieces = MultiCursorEngine.withoutLineBreak(charRange, in: self.string)
             let content = pieces.first ?? NSRange(location: charRange.location, length: 0)
             collected.append(MultiCursorFragment(usedRect: usedRect, contentRange: content))
+        }
+        // A trailing newline's blank line is extraLineFragmentUsedRect, not an enumerated fragment.
+        let extra = layoutManager.extraLineFragmentUsedRect
+        if extra.height > 0, extra.minY <= box.maxY, extra.maxY >= box.minY {
+            let length = (string as NSString).length
+            collected.append(
+                MultiCursorFragment(
+                    usedRect: extra,
+                    contentRange: NSRange(location: length, length: 0)
+                )
+            )
         }
         return collected
     }
@@ -944,11 +960,17 @@ extension MarkdownTextView {
             fractionOfDistanceBetweenInsertionPoints: &fraction
         )
         if raw == NSNotFound { return length }
-        if fraction >= 0.5, raw >= 0, raw < length {
+        // Advance across a real character, including the right half of an emoji.
+        // A line break stays at this index so the caret does not step onto the next line.
+        if fraction >= 0.5, raw >= 0, raw < length, !isLineBreak(ns.character(at: raw)) {
             return NSMaxRange(ns.rangeOfComposedCharacterSequence(at: raw))
         }
         if raw < 0 { return 0 }
         if raw > length { return length }
         return raw
+    }
+
+    private func isLineBreak(_ character: unichar) -> Bool {
+        character == 0x0A || character == 0x0D
     }
 }
