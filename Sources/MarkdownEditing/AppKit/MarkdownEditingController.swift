@@ -11,6 +11,10 @@ public final class MarkdownEditingController: NSObject {
     public weak var textView: NSTextView?
 
     private var selectionStack: [NSRange] = []
+    var multiCursor: [MultiCursor] = []
+    var multiCursorPrimary: Int = 0
+    var updatingMultiCursor = false
+    var multiCursorBurst: MultiCursorBurst?
     private var selectionLevel: SemanticSelection.Level = .caret
     /// Last range set by semantic expand/shrink; used to detect external selection moves.
     private var lastSemanticRange: NSRange?
@@ -114,7 +118,7 @@ public final class MarkdownEditingController: NSObject {
 
     // MARK: - Context
 
-    private func context() -> EditingContext? {
+    func context() -> EditingContext? {
         guard let textView else { return nil }
         var style = configuration.resolvedStyle()
         if enabled(.softTabs) {
@@ -132,7 +136,7 @@ public final class MarkdownEditingController: NSObject {
         )
     }
 
-    private func enabled(_ feature: MarkdownEditingFeature) -> Bool {
+    func enabled(_ feature: MarkdownEditingFeature) -> Bool {
         configuration.isEnabled(feature)
     }
 
@@ -399,6 +403,12 @@ public final class MarkdownEditingController: NSObject {
             default:
                 break
             }
+        }
+
+        if flags.contains(.control), flags.contains(.shift),
+           !flags.contains(.command), !flags.contains(.option),
+           key.lowercased() == "l" {
+            return splitSelectionIntoLines()
         }
 
         if flags.contains(.command), flags.contains(.shift), key.lowercased() == "l" {
