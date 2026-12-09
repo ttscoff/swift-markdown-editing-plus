@@ -9,19 +9,25 @@ public enum EmphasisBehavior {
         toggle(isBold: false, in: context)
     }
 
-    public static func insertMarkdownLink(in context: EditingContext) -> TextEdit {
+    public static func insertMarkdownLink(in context: EditingContext, image: Bool = false) -> TextEdit {
+        let bang = image ? "!" : ""
+        let bangLength = (bang as NSString).length
         if context.hasSelection {
             let selected = context.selectedString
-            let replacement = "[\(selected)]()"
-            let cursor = context.selectedRange.location + (selected as NSString).length + 3
+            let replacement = "\(bang)[\(selected)]()"
+            let cursor = context.selectedRange.location + bangLength + (selected as NSString).length + 3
             return TextEdit(
                 range: context.selectedRange,
                 replacement: replacement,
                 selectedRange: NSRange(location: cursor, length: 0)
             )
         }
-        let insertion = "[]()"
-        return TextEdit.insert(insertion, at: context.selectedRange.location, cursorOffset: 1)
+        let insertion = "\(bang)[]()"
+        return TextEdit.insert(
+            insertion,
+            at: context.selectedRange.location,
+            cursorOffset: bangLength + 1
+        )
     }
 
     public static func adjustHeadingLevel(in context: EditingContext, delta: Int) -> TextEdit? {

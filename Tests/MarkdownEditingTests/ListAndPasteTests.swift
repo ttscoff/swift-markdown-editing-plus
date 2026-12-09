@@ -23,6 +23,98 @@ final class ListAndPasteTests: XCTestCase {
         XCTAssertEqual(edit?.replacement.trimmingCharacters(in: .newlines), "item")
     }
 
+    func testCaretCyclesOnlyTheLineItSitsOn() {
+        let text = "one\ntwo"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 1, length: 0))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "* one\n")
+        XCTAssertEqual(edit?.range, NSRange(location: 0, length: 4))
+    }
+
+    func testCycleConvertsEverySelectedParagraph() {
+        let text = "one\ntwo\nthree"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "* one\n* two\n* three")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 0, length: ("* one\n* two\n* three" as NSString).length))
+    }
+
+    func testCycleConvertsEverySelectedBulletToOrdered() {
+        let text = "* one\n* two\n* three"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "1. one\n2. two\n3. three")
+    }
+
+    func testCycleStripsEverySelectedOrderedItem() {
+        let text = "1. one\n2. two\n3. three"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "one\ntwo\nthree")
+    }
+
+    func testCycleNumbersFromTheItemAboveTheSelection() {
+        let text = "3. keep\n* more\n* also"
+        let start = (text as NSString).range(of: "* more").location
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: start, length: (text as NSString).length - start)
+        )
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "4. more\n5. also")
+        XCTAssertEqual(edit?.range.location, start)
+    }
+
+    func testCycleNumbersEachIndentSeparately() {
+        let text = "* a\n  * b\n* c"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "1. a\n  1. b\n2. c")
+    }
+
+    func testCycleUsesConfiguredBulletOnEveryLine() {
+        let text = "one\ntwo"
+        let style = MarkdownEditingStyle(unorderedBullet: .dash)
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: 0, length: (text as NSString).length),
+            style: style
+        )
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "- one\n- two")
+    }
+
+    func testPartialSelectionDoesNotConvertTheLineAfterIt() {
+        let text = "one\ntwo\nthree"
+        let throughTwo = (text as NSString).range(of: "two")
+        let length = NSMaxRange(throughTwo)
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "* one\n* two\n")
+        XCTAssertEqual(edit?.range, NSRange(location: 0, length: ( "one\ntwo\n" as NSString).length))
+    }
+
+    func testCycleLeavesIndentedParagraphsUnderAList() {
+        let text = "1. List item\n\n   list paragraph\n2. liste item 2"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "List item\n\n   list paragraph\nliste item 2")
+    }
+
+    func testCycleNumbersItemsAndKeepsTheIndentedParagraph() {
+        let text = "* List item\n\n   list paragraph\n* liste item 2"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "1. List item\n\n   list paragraph\n2. liste item 2")
+    }
+
+    func testCycleRestoresBulletsWithoutMarkingTheIndentedParagraph() {
+        let text = "List item\n\n   list paragraph\nliste item 2"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = ListMarkerCycle.cycle(in: ctx)
+        XCTAssertEqual(edit?.replacement, "* List item\n\n   list paragraph\n* liste item 2")
+    }
+
     func testRenumber() {
         let text = "1. a\n3. b\n7. c"
         let edit = ListRenumber.renumber(in: text)
@@ -81,6 +173,30 @@ final class ListAndPasteTests: XCTestCase {
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 5, length: 0))
         let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
         XCTAssertEqual(edit?.replacement, "https://example.com")
+    }
+
+    func testMarkdownLinkPutsCaretInTheDestination() {
+        let selected = EditingContext(text: "docs", selectedRange: NSRange(location: 0, length: 4))
+        let edit = EmphasisBehavior.insertMarkdownLink(in: selected)
+        XCTAssertEqual(edit.replacement, "[docs]()")
+        XCTAssertEqual(edit.selectedRange, NSRange(location: 7, length: 0))
+
+        let caret = EditingContext(text: "docs", selectedRange: NSRange(location: 4, length: 0))
+        let inserted = EmphasisBehavior.insertMarkdownLink(in: caret)
+        XCTAssertEqual(inserted.replacement, "[]()")
+        XCTAssertEqual(inserted.selectedRange, NSRange(location: 5, length: 0))
+    }
+
+    func testImageLinkIncludesBangAndKeepsTheCaret() {
+        let selected = EditingContext(text: "docs", selectedRange: NSRange(location: 0, length: 4))
+        let edit = EmphasisBehavior.insertMarkdownLink(in: selected, image: true)
+        XCTAssertEqual(edit.replacement, "![docs]()")
+        XCTAssertEqual(edit.selectedRange, NSRange(location: 8, length: 0))
+
+        let caret = EditingContext(text: "", selectedRange: NSRange(location: 0, length: 0))
+        let inserted = EmphasisBehavior.insertMarkdownLink(in: caret, image: true)
+        XCTAssertEqual(inserted.replacement, "![]()")
+        XCTAssertEqual(inserted.selectedRange, NSRange(location: 2, length: 0))
     }
 
     func testEmphasisToggle() {

@@ -290,7 +290,7 @@ extension MarkdownEditingFeature {
             .headerContinuation, .tableRowContinuation
         ]),
         ("Shortcuts / paste", [
-            .smartURLPaste, .smartListPaste, .boldItalic, .listMarkerCycle, .headingLevel,
+            .smartURLPaste, .smartListPaste, .imageDrop, .boldItalic, .listMarkerCycle, .headingLevel,
             .blockquoteLevel,
             .markdownLink, .htmlComment, .magicReferenceLink, .magicFootnote, .moveBlock, .semanticSelection
         ]),

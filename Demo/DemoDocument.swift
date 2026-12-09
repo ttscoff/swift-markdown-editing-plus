@@ -42,7 +42,7 @@ final class DemoDocument: ObservableObject {
         - Focus mode (toolbar or Focus menu / ⇧⌘0–2): dim all but the current sentence or paragraph
         - Typewriter (toolbar or Typewriter menu): lock the caret line to top / middle / bottom
         - **Bold** with ⌘B, _italic_ with ⌘I, HTML comments with ⌘/
-        - Links with ⌘K; put the caret in a word and press F6 (or ⌃⌘R) for a reference link —
+        - Links with ⌘K, images with ⇧⌘K; put the caret in a word and press F6 (or ⌃⌘R) for a reference link —
           the caret jumps to a new `[n]: ` definition at the bottom so you can paste the URL.
           F7 / ⌃⌘F inserts a footnote. Also under the Markdown menu.
         - Tasks: ⌥⌘T, or click the boxes below to toggle

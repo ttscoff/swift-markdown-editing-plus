@@ -23,6 +23,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     // Clipboard and shortcuts
     case smartURLPaste
     case smartListPaste
+    /// Dropping an image file inserts `![name](path)`.
+    case imageDrop
     case boldItalic
     case listMarkerCycle
     case headingLevel
@@ -69,6 +71,7 @@ extension MarkdownEditingFeature {
              .tabIndentsListItems,
              .smartURLPaste,
              .smartListPaste,
+             .imageDrop,
              .boldItalic,
              .listMarkerCycle,
              .headingLevel,

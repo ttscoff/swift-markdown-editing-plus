@@ -9,6 +9,9 @@ public final class MarkdownEditingController: NSObject {
 
     public weak var delegate: MarkdownEditingDelegate?
     public weak var textView: NSTextView?
+    /// Saved document this editor is editing. Image drops are relative to its directory.
+    /// Nil means the document has not been saved, so dropped images use an absolute path.
+    public var documentURL: URL?
 
     private var selectionStack: [NSRange] = []
     var multiCursor: [MultiCursor] = []
@@ -149,6 +152,15 @@ public final class MarkdownEditingController: NSObject {
             headerContinuation: enabled(.headerContinuation),
             tableRowContinuation: enabled(.tableRowContinuation)
         )
+    }
+
+    /// Inserts `markdown` at a UTF-16 index as one undoable edit. The caret ends after it.
+    @discardableResult
+    public func insertMarkdown(_ markdown: String, at location: Int) -> Bool {
+        guard let textView else { return false }
+        let length = (textView.string as NSString).length
+        let index = min(max(0, location), length)
+        return apply(TextEdit.insert(markdown, at: index))
     }
 
     @discardableResult
@@ -294,6 +306,9 @@ public final class MarkdownEditingController: NSObject {
         case #selector(MarkdownTextView.markdownInsertLink(_:)):
             guard enabled(.markdownLink) else { return false }
             return apply(EmphasisBehavior.insertMarkdownLink(in: context))
+        case #selector(MarkdownTextView.markdownInsertImage(_:)):
+            guard enabled(.markdownLink) else { return false }
+            return apply(EmphasisBehavior.insertMarkdownLink(in: context, image: true))
         case #selector(MarkdownTextView.markdownInsertHTMLComment(_:)):
             guard enabled(.htmlComment) else { return false }
             return apply(HTMLComment.insert(in: context))
@@ -395,6 +410,9 @@ public final class MarkdownEditingController: NSObject {
             case "i":
                 return handleCommand(#selector(MarkdownTextView.markdownToggleItalic(_:)))
             case "k":
+                if flags.contains(.shift) {
+                    return handleCommand(#selector(MarkdownTextView.markdownInsertImage(_:)))
+                }
                 return handleCommand(#selector(MarkdownTextView.markdownInsertLink(_:)))
             case "/":
                 // ⌘⇧/ is Help (⌘?). Leave that alone.

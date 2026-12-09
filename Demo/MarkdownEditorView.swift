@@ -59,6 +59,7 @@ struct MarkdownEditorView: NSViewRepresentable {
         textView.markdownConfiguration = config
         textView.markdownController.focusMode = DemoPreferences.shared.focusMode
         textView.markdownController.typewriterMode = DemoPreferences.shared.typewriterMode
+        textView.markdownController.documentURL = document.fileURL
 
         context.coordinator.textView = textView
         DemoDocument.activeEditor = textView
@@ -69,6 +70,7 @@ struct MarkdownEditorView: NSViewRepresentable {
         context.coordinator.document = document
         guard let textView = context.coordinator.textView else { return }
         DemoDocument.activeEditor = textView
+        textView.markdownController.documentURL = document.fileURL
 
         // Style (indent / width) lives on the config struct — re-apply when prefs change.
         let config = textView.markdownConfiguration

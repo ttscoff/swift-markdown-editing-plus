@@ -45,6 +45,11 @@ open class MarkdownTextView: NSTextView {
         isSelectable = true
         markdownController.attach(to: self)
         markdown_associatedController = markdownController
+        var dragTypes = registeredDraggedTypes
+        if !dragTypes.contains(.fileURL) {
+            dragTypes.append(.fileURL)
+            registerForDraggedTypes(dragTypes)
+        }
     }
 
     open override func viewDidMoveToWindow() {
@@ -177,6 +182,46 @@ open class MarkdownTextView: NSTextView {
         super.insertBacktab(sender)
     }
 
+    open override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        var types = super.readablePasteboardTypes
+        if !types.contains(.fileURL) {
+            types.append(.fileURL)
+        }
+        return types
+    }
+
+    open override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard acceptsImageDrop(sender) else { return super.draggingEntered(sender) }
+        return .copy
+    }
+
+    open override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard acceptsImageDrop(sender) else { return super.draggingUpdated(sender) }
+        showDropCaret(for: sender)
+        return .copy
+    }
+
+    open override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if acceptsImageDrop(sender) { return true }
+        return super.prepareForDragOperation(sender)
+    }
+
+    open override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard markdownConfiguration.isEnabled(.imageDrop) else {
+            return super.performDragOperation(sender)
+        }
+        let urls = Self.fileURLs(from: sender.draggingPasteboard)
+        guard let markdown = ImageDrop.markdown(
+            for: urls,
+            relativeTo: markdownController.documentURL
+        ) else {
+            return super.performDragOperation(sender)
+        }
+        window?.makeFirstResponder(self)
+        let index = characterIndexForDrop(at: sender.draggingLocation)
+        return markdownController.insertMarkdown(markdown, at: index)
+    }
+
     open override func paste(_ sender: Any?) {
         let pb = NSPasteboard.general
         if let url = pb.string(forType: .URL)
@@ -255,6 +300,42 @@ open class MarkdownTextView: NSTextView {
         if !stillSelecting {
             markdownController.selectionChanged()
         }
+    }
+
+    private func acceptsImageDrop(_ sender: NSDraggingInfo) -> Bool {
+        guard markdownConfiguration.isEnabled(.imageDrop) else { return false }
+        return Self.fileURLs(from: sender.draggingPasteboard).contains(where: ImageDrop.isImageFile)
+    }
+
+    private static func fileURLs(from pasteboard: NSPasteboard) -> [URL] {
+        let objects = pasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true]
+        ) ?? []
+        return objects.compactMap { $0 as? URL }
+    }
+
+    private func showDropCaret(for sender: NSDraggingInfo) {
+        let index = characterIndexForDrop(at: sender.draggingLocation)
+        setSelectedRange(NSRange(location: index, length: 0))
+    }
+
+    /// UTF-16 index where a drop should insert. A point past the last character lands at the end.
+    private func characterIndexForDrop(at windowPoint: NSPoint) -> Int {
+        let length = (string as NSString).length
+        guard let layoutManager, let textContainer, length > 0 else { return length }
+        var point = convert(windowPoint, from: nil)
+        point.x -= textContainerOrigin.x
+        point.y -= textContainerOrigin.y
+        var fraction: CGFloat = 0
+        let index = layoutManager.characterIndex(
+            for: point,
+            in: textContainer,
+            fractionOfDistanceBetweenInsertionPoints: &fraction
+        )
+        if index == NSNotFound { return length }
+        let insert = fraction >= 0.5 ? index + 1 : index
+        return min(max(0, insert), length)
     }
 
     /// Maps a mouse event to a UTF-16 character index, accounting for text container inset.
@@ -362,6 +443,10 @@ open class MarkdownTextView: NSTextView {
 
     @objc public func markdownInsertLink(_ sender: Any?) {
         _ = markdownController.handleCommand(#selector(markdownInsertLink(_:)))
+    }
+
+    @objc public func markdownInsertImage(_ sender: Any?) {
+        _ = markdownController.handleCommand(#selector(markdownInsertImage(_:)))
     }
 
     @objc public func markdownInsertHTMLComment(_ sender: Any?) {

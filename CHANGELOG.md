@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New
 
+- **Image drop** inserts `![name](path)` for a dropped image, relative to the saved document
+- **Shift-Command-K** inserts an image link, the same as Command-K with a leading `!`
 - **Syntax theme JSON** sets heading, emphasis, bold, italic, code, link, quote, list, and fence colors in one file
 - Demo **Syntax theme** picker switches System, Ink, Signal, and Hearth color files
 - Demo **Hearth** editor theme uses a cream page and brown text to match the Hearth syntax colors
@@ -26,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Emoji** no longer stops pairing, wiki titles, selection, or paste
 - **Return** adds a table row only under a real table, including tables without outer pipes
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
+- **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
 ## [1.0.0] - 2026-12-08
 

@@ -28,6 +28,7 @@ Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) un
 | Shortcut | Behavior |
 |----------|----------|
 | ⌘B / ⌘I / ⌘K | Toggle bold / italic / insert Markdown link |
+| ⇧⌘K | Insert a Markdown image, the same edit as ⌘K with a leading `!` |
 | ⌘/ | Wrap the selection in an HTML comment, or insert `<!-- -->` and leave the caret inside |
 | Tab | Outside lists: insert a tab or soft-tab spaces. On a list item (with `tabIndentsListItems`): indent the item. Soft tabs follow `style.indentMode` / `softTabs`. |
 | ⇧Tab | Outdent the current line / list item |
@@ -229,10 +230,12 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 | Area | Flags |
 |------|--------|
 | Typing | `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
-| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
+| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers` |
+
+**`imageDrop`** (default on) inserts `![name](path)` when an image file is dropped. Set `textView.markdownController.documentURL` to the open file so the path is relative to that folder. An unsaved document, or a file on another volume, gets an absolute path.
 
 ### Typing notes
 
