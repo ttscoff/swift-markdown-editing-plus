@@ -100,6 +100,12 @@ struct MarkdownEditorView: NSViewRepresentable {
             textView.markdownConfiguration = config
         }
 
+        let caret = preferences.caretStyle
+        if context.coordinator.appliedCaretStyle != caret {
+            context.coordinator.appliedCaretStyle = caret
+            textView.needsDisplay = true
+        }
+
         if textView.string != document.text {
             let selected = textView.selectedRange()
             textView.string = document.text
@@ -118,6 +124,7 @@ struct MarkdownEditorView: NSViewRepresentable {
         weak var textView: MarkdownTextView?
         var appliedTheme: DemoEditorTheme?
         var appliedSyntaxTheme: DemoSyntaxTheme?
+        var appliedCaretStyle: CaretStyle?
 
         private let wikiTitles = [
             "Getting Started",

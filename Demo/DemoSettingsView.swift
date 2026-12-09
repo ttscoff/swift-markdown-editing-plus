@@ -99,6 +99,13 @@ struct DemoSettingsView: View {
                 }
             }
 
+            Section("Caret") {
+                CaretStyleEditor(style: caretBinding)
+                Text("System bar, blink, and the insertion point color until a control here changes.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             ForEach(MarkdownEditingFeature.demoSections, id: \.title) { section in
                 Section(section.title) {
                     ForEach(section.features, id: \.self) { feature in
@@ -138,6 +145,10 @@ struct DemoSettingsView: View {
 
     private var italicBinding: Binding<MarkdownEditingStyle.EmphasisMarker> {
         Binding(get: { prefs.italicMarker }, set: { prefs.italicMarker = $0 })
+    }
+
+    private var caretBinding: Binding<CaretStyle> {
+        Binding(get: { prefs.caretStyle }, set: { prefs.caretStyle = $0 })
     }
 
     private var indentBinding: Binding<DemoPreferences.IndentPreference> {

@@ -16,6 +16,9 @@ final class DemoPreferences: ObservableObject {
     static let syntaxThemeKey = "MarkdownEditing.Demo.SyntaxTheme"
     static let focusModeKey = "MarkdownEditing.Demo.FocusMode"
     static let typewriterModeKey = "MarkdownEditing.Demo.TypewriterMode"
+    static let caretShapeKey = "MarkdownEditing.Demo.CaretShape"
+    static let caretMotionKey = "MarkdownEditing.Demo.CaretMotion"
+    static let caretColorKey = "MarkdownEditing.Demo.CaretColor"
 
     private let defaults = UserDefaults.standard
 
@@ -191,6 +194,37 @@ final class DemoPreferences: ObservableObject {
         }
     }
 
+    var caretStyle: CaretStyle {
+        get {
+            let shape = defaults.string(forKey: Self.caretShapeKey)
+                .flatMap(CaretStyle.Shape.init(rawValue:)) ?? .system
+            let motion = defaults.string(forKey: Self.caretMotionKey)
+                .flatMap(CaretStyle.Motion.init(rawValue:)) ?? .blink
+            return CaretStyle(shape: shape, color: Self.decodeColor(defaults.string(forKey: Self.caretColorKey)), motion: motion)
+        }
+        set {
+            defaults.set(newValue.shape.rawValue, forKey: Self.caretShapeKey)
+            defaults.set(newValue.motion.rawValue, forKey: Self.caretMotionKey)
+            if let color = newValue.color {
+                defaults.set(Self.encodeColor(color), forKey: Self.caretColorKey)
+            } else {
+                defaults.removeObject(forKey: Self.caretColorKey)
+            }
+            objectWillChange.send()
+        }
+    }
+
+    private static func encodeColor(_ color: CaretColor) -> String {
+        "\(color.red) \(color.green) \(color.blue) \(color.alpha)"
+    }
+
+    private static func decodeColor(_ raw: String?) -> CaretColor? {
+        guard let raw else { return nil }
+        let parts = raw.split(separator: " ").compactMap { Double($0) }
+        guard parts.count == 4 else { return nil }
+        return CaretColor(red: parts[0], green: parts[1], blue: parts[2], alpha: parts[3])
+    }
+
     // MARK: - Bulk
 
     func enableAllFeatures() {
@@ -221,6 +255,7 @@ final class DemoPreferences: ObservableObject {
         syntaxTheme = .system
         focusMode = .off
         typewriterMode = .off
+        caretStyle = CaretStyle()
         // Style setters already send objectWillChange; ensure one more for features.
         objectWillChange.send()
     }
@@ -235,6 +270,9 @@ final class DemoPreferences: ObservableObject {
         config.bindUnorderedBullet(key: Self.listMarkerKey, default: .dash)
         config.bindBoldMarker(key: Self.boldMarkerKey, default: .asterisk)
         config.bindItalicMarker(key: Self.italicMarkerKey, default: .underscore)
+        config.bindCaretStyle {
+            MainActor.assumeIsolated { DemoPreferences.shared.caretStyle }
+        }
         applyStyle(to: config)
     }
 
@@ -262,7 +300,9 @@ final class DemoPreferences: ObservableObject {
             Self.editorThemeKey: DemoEditorTheme.mono.rawValue,
             Self.syntaxThemeKey: DemoSyntaxTheme.system.rawValue,
             Self.focusModeKey: MarkdownFocusMode.off.rawValue,
-            Self.typewriterModeKey: MarkdownTypewriterMode.off.rawValue
+            Self.typewriterModeKey: MarkdownTypewriterMode.off.rawValue,
+            Self.caretShapeKey: CaretStyle.Shape.system.rawValue,
+            Self.caretMotionKey: CaretStyle.Motion.blink.rawValue,
         ]
         for feature in MarkdownEditingFeature.allCases {
             registered[Self.featureKey(feature)] = true
