@@ -22,7 +22,7 @@ public struct MarkdownKeyChord: Equatable, Sendable {
 
     public init(key: MarkdownKey, modifiers: NSEvent.ModifierFlags) {
         self.key = key
-        self.modifiers = modifiers
+        self.modifiers = modifiers.intersection([.command, .option, .control, .shift])
     }
 
     /// Canonical storage token, such as `control+shift+l` or `f6`.

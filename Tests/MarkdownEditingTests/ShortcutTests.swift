@@ -66,4 +66,26 @@ final class ShortcutTests: XCTestCase {
         )!
         XCTAssertFalse(chord.matches(commandKey))
     }
+
+    func testFunctionModifierIsNotStoredOnTheChord() {
+        let chord = MarkdownKeyChord(key: .f6, modifiers: [.function])
+        let empty = MarkdownKeyChord(key: .f6, modifiers: [])
+        XCTAssertEqual(chord, empty)
+        XCTAssertEqual(chord.storageString, "f6")
+        XCTAssertEqual(MarkdownKeyChord.decode(chord.storageString), [empty])
+
+        let functionKey = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .function,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 97
+        )!
+        XCTAssertTrue(chord.matches(functionKey))
+    }
 }
