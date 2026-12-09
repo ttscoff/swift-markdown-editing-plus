@@ -38,7 +38,7 @@ Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) un
 | ⇧⌘↩ | Blank line above the current paragraph |
 | Return on a list / quote / fence | At end: continue or pair markers. Mid-line: split at the caret (lists/quotes get a new marker). Indented continuation lines keep their indent; blank or whitespace-only lines start the next line at column 0. |
 | ⇧⌘L | Cycle list marker (`-` / `*` / `+` / ordered / task, per style) |
-| ⌃⇧L | Split the selection into one caret per line. Command-click adds a caret. Option-drag selects a rectangle. While several carets are active, typing, Return, Tab, delete, and the arrow keys apply to each. Shift-Left and Shift-Right, including Option and Command, select at each caret and stop at the line break. Shift-Up and Shift-Down return to the primary caret. Markdown commands return to the primary caret. |
+| ⌃⇧L | Split the selection into one caret per line. See [Multiple cursors](#multiple-cursors). |
 | ⌥⌘= or ⌥⌘+ | Increase ATX heading level |
 | ⌥⌘- | Decrease ATX heading level |
 | ⇧⌘> / ⇧⌘< | Add / remove one blockquote level on each selected line |
@@ -89,6 +89,40 @@ override func keyDown(with event: NSEvent) {
 
 With drop-in `MarkdownTextView`, override `keyDown(with:)` the same way (it calls `handleKeyDown` by default). Typing behaviors (Return continuation, Tab indent, pairing) stay on `insertNewline` / `insertTab` / `insertText` and are unaffected.
 
+## Multiple cursors
+
+`.multipleCursors` is on by default. Turning it off drops any extra carets and leaves the primary selection.
+
+The primary caret is the selection AppKit already tracks. Extra carets and their selections are drawn in the insertion-point color and the text selection color. The demo’s **Markdown → Split into Lines** menu item sends `markdownSplitSelectionIntoLines:`.
+
+### Place carets
+
+- Select one or more lines and press ⌃⇧L, or call `splitSelectionIntoLines()`. Each line the selection covers gets a caret at the end of the selected text on that line. The last of those carets is primary. A bare caret stays a single caret.
+- Command-click adds a caret and makes it primary. Command-click an existing caret to remove it. Removing the next-to-last caret ends the session and leaves the remaining caret selected.
+- Option-drag selects the on-screen rectangle. Each line the box crosses gets the span of text inside the box, and the line under the pointer is primary. A box that sits past the end of a line puts the caret at the end of that line. Option-click without a drag places one caret. Releasing Option during the drag keeps the selection rectangular.
+
+Carets that land on the same range merge. A selection stays on its own line and stops at the line break.
+
+### Edit
+
+With two or more carets active:
+
+- Typing and paste apply at every caret. A run of typing is one undo step. Undo restores the text and the carets.
+- Return inserts a newline at every caret.
+- Tab inserts a tab at every caret, or `style.tabWidth` spaces when `softTabs` is on.
+- Delete, forward-delete, and Option-delete apply at every caret. A selection is replaced. A caret deletes one character, including one emoji.
+- Left, Right, Option-Left, Option-Right, Command-Left, Command-Right, Up, and Down move every caret. Up and Down keep the column.
+- Shift-Left and Shift-Right, including Option and Command, extend the selection at each caret and stop at the line break.
+- Shift-Up, Shift-Down, and Shift-Tab leave the extra carets. Shift-Up and Shift-Down then select from the primary caret. Shift-Tab outdents that line.
+- ⌘↩ and the Markdown commands (bold, italic, link, heading, list cycle, and the rest) leave the extra carets and run on the primary caret.
+- Escape, a plain click, completion, and an input method’s marked text clear the extra carets.
+
+### Your own subclass
+
+`MarkdownTextView` draws the extra carets and handles the pointer. On an existing subclass, call the multi-cursor handlers before the single-caret ones. The [sample below](#existing-nstextview-subclass) does that for insert, newline, Tab, delete, paste, and `doCommand`. `handleCommand` clears extra carets, so `doCommand` runs the multi-cursor cases first, including forward-delete, word delete, and Escape (`cancelOperation:`).
+
+Command-click calls `toggleMultiCursor(at:)` with a UTF-16 index. Column selection calls `setRectangularRanges(_:primaryIndex:stillSelecting:)`. Both gestures are implemented on `MarkdownTextView`.
+
 ## Install
 
 ```swift
@@ -132,31 +166,40 @@ final class MyEditor: NSTextView {
     }
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
+        if let text = string as? String, markdown.handleMultiCursorInsert(text) { return }
         if let text = string as? String, markdown.handleInsert(text) { return }
         super.insertText(string, replacementRange: replacementRange)
     }
 
     override func insertNewline(_ sender: Any?) {
+        if markdown.handleMultiCursorNewline() { return }
         if markdown.handleNewline() { return }
         super.insertNewline(sender)
     }
 
     override func insertTab(_ sender: Any?) {
+        if markdown.handleMultiCursorTab() { return }
         if markdown.handleTab(backtab: false) { return }
         super.insertTab(sender)
     }
 
     override func insertBacktab(_ sender: Any?) {
+        if markdown.multiCursorIsActive() { markdown.clearMultiCursor() }
         if markdown.handleTab(backtab: true) { return }
         super.insertBacktab(sender)
     }
 
     override func deleteBackward(_ sender: Any?) {
+        if markdown.handleMultiCursorDeleteBackward() { return }
         if markdown.handleDeleteBackward() { return }
         super.deleteBackward(sender)
     }
 
     override func paste(_ sender: Any?) {
+        if let string = NSPasteboard.general.string(forType: .string),
+           markdown.handleMultiCursorPaste(string) {
+            return
+        }
         if let string = NSPasteboard.general.string(forType: .string),
            markdown.handlePaste(clipboard: string) {
             return
@@ -170,6 +213,29 @@ final class MyEditor: NSTextView {
     }
 
     override func doCommand(by selector: Selector) {
+        if markdown.handleMultiCursorMove(selector) { return }
+        switch selector {
+        case #selector(insertNewline(_:)):
+            if markdown.handleMultiCursorNewline() { return }
+        case #selector(insertTab(_:)):
+            if markdown.handleMultiCursorTab() { return }
+        case #selector(deleteBackward(_:)):
+            if markdown.handleMultiCursorDeleteBackward() { return }
+        case #selector(deleteForward(_:)):
+            if markdown.handleMultiCursorDeleteForward() { return }
+        case #selector(deleteWordBackward(_:)):
+            if markdown.handleMultiCursorDeleteWord(forward: false) { return }
+        case #selector(deleteWordForward(_:)):
+            if markdown.handleMultiCursorDeleteWord(forward: true) { return }
+        case #selector(cancelOperation(_:)):
+            if markdown.multiCursorIsActive() {
+                markdown.clearMultiCursor()
+                return
+            }
+        default:
+            break
+        }
+        if markdown.multiCursorIsActive() { markdown.clearMultiCursor() }
         if markdown.handleCommand(selector) { return }
         super.doCommand(by: selector)
     }
@@ -230,7 +296,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 | Area | Flags |
 |------|--------|
-| Typing | `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
+| Typing | `multipleCursors`, `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
