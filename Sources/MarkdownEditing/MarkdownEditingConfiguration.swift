@@ -3,6 +3,7 @@ import Foundation
 /// Resolves feature flags and style through closures, UserDefaults, then code defaults.
 public final class MarkdownEditingConfiguration: @unchecked Sendable {
     public typealias FeatureProvider = @Sendable () -> Bool
+    public typealias ShortcutProvider = @Sendable () -> [MarkdownKeyChord]
     public typealias UnorderedBulletProvider = @Sendable () -> MarkdownEditingStyle.UnorderedBullet
     public typealias EmphasisMarkerProvider = @Sendable () -> MarkdownEditingStyle.EmphasisMarker
 
@@ -14,7 +15,15 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
         var codeDefault: Bool?
     }
 
+    private struct ShortcutBinding {
+        var provider: ShortcutProvider?
+        var defaultsKey: String?
+        var defaultsSuite: UserDefaults
+        var codeValue: [MarkdownKeyChord]?
+    }
+
     private var features: [MarkdownEditingFeature: FeatureBinding] = [:]
+    private var commandShortcuts: [MarkdownEditingCommand: ShortcutBinding] = [:]
     private let lock = NSLock()
 
     /// Base style values. Prefer `bindUnorderedBullet` / `setUnorderedBullet` when the
@@ -119,6 +128,80 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
         for feature in MarkdownEditingFeature.allCases {
             set(feature, enabled: true)
         }
+    }
+
+    // MARK: - Shortcut resolution
+
+    /// Chords for `command`: provider, then a present defaults string, then a code value, then the command default.
+    ///
+    /// An empty defaults string or an empty provider clears the command. A string `decode` rejects falls through.
+    /// A missing defaults key falls through. This method does not register a default string.
+    public func shortcuts(for command: MarkdownEditingCommand) -> [MarkdownKeyChord] {
+        lock.lock()
+        defer { lock.unlock() }
+        let binding = commandShortcuts[command]
+        if let provider = binding?.provider {
+            return provider()
+        }
+        if let key = binding?.defaultsKey {
+            let store = binding?.defaultsSuite ?? defaults
+            if store.object(forKey: key) != nil,
+               let raw = store.string(forKey: key),
+               let chords = MarkdownKeyChord.decode(raw) {
+                return chords
+            }
+        }
+        if let codeValue = binding?.codeValue {
+            return codeValue
+        }
+        return command.defaultShortcuts
+    }
+
+    /// Stores `shortcuts` as the code value and clears the provider and defaults key.
+    ///
+    /// Returns false, and changes nothing, when any chord fails `isLegal`. An empty array is legal.
+    @discardableResult
+    public func set(_ command: MarkdownEditingCommand, shortcuts: [MarkdownKeyChord]) -> Bool {
+        guard shortcuts.allSatisfy(MarkdownKeyChord.isLegal) else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        var binding = commandShortcuts[command] ?? ShortcutBinding(defaultsSuite: defaults)
+        binding.codeValue = shortcuts
+        binding.provider = nil
+        binding.defaultsKey = nil
+        commandShortcuts[command] = binding
+        return true
+    }
+
+    /// Reads `key` from `suite` on each lookup. Clears the provider and the code value.
+    ///
+    /// Does not register the command's default string. A missing key keeps falling through.
+    public func bind(
+        _ command: MarkdownEditingCommand,
+        key: String,
+        defaults suite: UserDefaults? = nil
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        var binding = commandShortcuts[command] ?? ShortcutBinding(defaultsSuite: suite ?? defaults)
+        binding.defaultsKey = key
+        binding.defaultsSuite = suite ?? defaults
+        binding.provider = nil
+        binding.codeValue = nil
+        commandShortcuts[command] = binding
+    }
+
+    /// Uses `provider` on each lookup and clears the defaults key.
+    public func bind(
+        _ command: MarkdownEditingCommand,
+        provider: @escaping ShortcutProvider
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        var binding = commandShortcuts[command] ?? ShortcutBinding(defaultsSuite: defaults)
+        binding.provider = provider
+        binding.defaultsKey = nil
+        commandShortcuts[command] = binding
     }
 
     // MARK: - Style: unordered bullet

@@ -88,4 +88,66 @@ final class ShortcutTests: XCTestCase {
         )!
         XCTAssertTrue(chord.matches(functionKey))
     }
+
+    func testMissingDefaultsKeyUsesTheDefaultChord() {
+        let defaults = UserDefaults(suiteName: "ShortcutTests.\(UUID().uuidString)")!
+        let config = MarkdownEditingConfiguration(defaults: defaults)
+        config.bind(.splitIntoLines, key: "markdownEditing.shortcut.splitIntoLines", defaults: defaults)
+        XCTAssertEqual(
+            config.shortcuts(for: .splitIntoLines),
+            [MarkdownKeyChord(key: .character("l"), modifiers: [.control, .shift])]
+        )
+    }
+
+    func testEmptyDefaultsStringClearsTheChord() {
+        let defaults = UserDefaults(suiteName: "ShortcutTests.\(UUID().uuidString)")!
+        defaults.set("", forKey: "markdownEditing.shortcut.splitIntoLines")
+        let config = MarkdownEditingConfiguration(defaults: defaults)
+        config.bind(.splitIntoLines, key: "markdownEditing.shortcut.splitIntoLines", defaults: defaults)
+        XCTAssertEqual(config.shortcuts(for: .splitIntoLines), [])
+    }
+
+    func testSetRejectsAShiftLetterAndKeepsThePreviousChords() {
+        let config = MarkdownEditingConfiguration()
+        let before = config.shortcuts(for: .bold)
+        XCTAssertFalse(config.set(.bold, shortcuts: [MarkdownKeyChord(key: .character("l"), modifiers: .shift)]))
+        XCTAssertEqual(config.shortcuts(for: .bold), before)
+    }
+
+    func testSetReplacesTheDefaultAndIgnoresABoundKey() {
+        let defaults = UserDefaults(suiteName: "ShortcutTests.\(UUID().uuidString)")!
+        defaults.set("control+shift+l", forKey: "markdownEditing.shortcut.splitIntoLines")
+        let config = MarkdownEditingConfiguration(defaults: defaults)
+        config.bind(.splitIntoLines, key: "markdownEditing.shortcut.splitIntoLines", defaults: defaults)
+        let replacement = MarkdownKeyChord(key: .character("0"), modifiers: [.command, .shift])
+        XCTAssertTrue(config.set(.splitIntoLines, shortcuts: [replacement]))
+        XCTAssertEqual(config.shortcuts(for: .splitIntoLines), [replacement])
+    }
+
+    func testUnparseableDefaultsStringFallsThroughToTheDefault() {
+        let defaults = UserDefaults(suiteName: "ShortcutTests.\(UUID().uuidString)")!
+        defaults.set("not a chord", forKey: "markdownEditing.shortcut.bold")
+        let config = MarkdownEditingConfiguration(defaults: defaults)
+        config.bind(.bold, key: "markdownEditing.shortcut.bold", defaults: defaults)
+        XCTAssertEqual(
+            config.shortcuts(for: .bold),
+            [MarkdownKeyChord(key: .character("b"), modifiers: .command)]
+        )
+    }
+
+    func testProviderBeatsABoundDefaultsString() {
+        let defaults = UserDefaults(suiteName: "ShortcutTests.\(UUID().uuidString)")!
+        defaults.set("control+shift+l", forKey: "markdownEditing.shortcut.splitIntoLines")
+        let config = MarkdownEditingConfiguration(defaults: defaults)
+        config.bind(.splitIntoLines, key: "markdownEditing.shortcut.splitIntoLines", defaults: defaults)
+        let replacement = [MarkdownKeyChord(key: .character("0"), modifiers: [.command, .shift])]
+        config.bind(.splitIntoLines) { replacement }
+        XCTAssertEqual(config.shortcuts(for: .splitIntoLines), replacement)
+    }
+
+    func testEmptyProviderClearsTheCommand() {
+        let config = MarkdownEditingConfiguration()
+        config.bind(.bold) { [] }
+        XCTAssertEqual(config.shortcuts(for: .bold), [])
+    }
 }
