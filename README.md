@@ -25,6 +25,8 @@ If a previous run is still sitting in the background with no window, quit it fro
 
 Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) unless the related feature flag is off. CriticMarkup and cleanup expose actions but have no default keys — wire those from your own menus.
 
+These chords are the defaults. A host replaces or clears any of them on `MarkdownEditingConfiguration`.
+
 | Shortcut | Behavior |
 |----------|----------|
 | ⌘B / ⌘I / ⌘K | Toggle bold / italic / insert Markdown link |

@@ -151,3 +151,113 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(config.shortcuts(for: .bold), [])
     }
 }
+
+@MainActor
+final class ShortcutHarness {
+    let window: NSWindow
+    let textView: MarkdownTextView
+
+    init(_ text: String) {
+        let frame = NSRect(x: 0, y: 0, width: 480, height: 320)
+        window = NSWindow(
+            contentRect: frame,
+            styleMask: [.titled, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        let view = MarkdownTextView(frame: frame)
+        view.string = text
+        view.allowsUndo = true
+        textView = view
+        window.contentView = view
+    }
+}
+
+private func event(_ characters: String, flags: NSEvent.ModifierFlags) -> NSEvent {
+    NSEvent.keyEvent(
+        with: .keyDown,
+        location: .zero,
+        modifierFlags: flags,
+        timestamp: 0,
+        windowNumber: 0,
+        context: nil,
+        characters: characters,
+        charactersIgnoringModifiers: characters,
+        isARepeat: false,
+        keyCode: 0
+    )!
+}
+
+@MainActor
+final class ShortcutKeyTests: XCTestCase {
+    func testDefaultControlShiftLSplits() {
+        let harness = ShortcutHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("l", flags: [.control, .shift])))
+        XCTAssertEqual(harness.textView.markdownController.multiCursorRanges.count, 2)
+    }
+
+    func testDefaultCommandBBolds() {
+        let harness = ShortcutHarness("alpha")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 5))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("b", flags: .command)))
+        XCTAssertEqual(harness.textView.string, "**alpha**")
+    }
+
+    func testReplacedChordHandlesTheCommandAndTheOldChordDoesNot() {
+        let harness = ShortcutHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(
+            .splitIntoLines,
+            shortcuts: [MarkdownKeyChord(key: .character("0"), modifiers: [.command, .shift])]
+        ))
+        XCTAssertFalse(harness.textView.markdownController.handleKeyDown(event("l", flags: [.control, .shift])))
+        XCTAssertEqual(harness.textView.string, "alpha\nbeta")
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("0", flags: [.command, .shift])))
+        XCTAssertEqual(harness.textView.markdownController.multiCursorRanges.count, 2)
+    }
+
+    func testClearedSplitDoesNotChangeTheText() {
+        let harness = ShortcutHarness("alpha\nbeta")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 10))
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(.splitIntoLines, shortcuts: []))
+        XCTAssertFalse(harness.textView.markdownController.handleKeyDown(event("l", flags: [.control, .shift])))
+        XCTAssertEqual(harness.textView.string, "alpha\nbeta")
+    }
+
+    func testEarlierCommandWinsASharedChord() {
+        let harness = ShortcutHarness("alpha")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 5))
+        let shared = MarkdownKeyChord(key: .character("b"), modifiers: .command)
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(.italic, shortcuts: [shared]))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("b", flags: .command)))
+        XCTAssertEqual(harness.textView.string, "**alpha**")
+    }
+
+    func testItalicTakesCommandBWhenBoldNoLongerListsIt() {
+        let harness = ShortcutHarness("alpha")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 5))
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(
+            .bold,
+            shortcuts: [MarkdownKeyChord(key: .character("b"), modifiers: [.command, .shift])]
+        ))
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(
+            .italic,
+            shortcuts: [MarkdownKeyChord(key: .character("b"), modifiers: .command)]
+        ))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("b", flags: .command)))
+        XCTAssertEqual(harness.textView.string, "_alpha_")
+    }
+
+    func testFeatureOffLetsTheLaterCommandRun() {
+        let harness = ShortcutHarness("alpha")
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 5))
+        harness.textView.markdownConfiguration.set(.boldItalic, enabled: false)
+        XCTAssertTrue(harness.textView.markdownConfiguration.set(
+            .link,
+            shortcuts: [MarkdownKeyChord(key: .character("b"), modifiers: .command)]
+        ))
+        XCTAssertTrue(harness.textView.markdownController.handleKeyDown(event("b", flags: .command)))
+        XCTAssertEqual(harness.textView.string, "[alpha]()")
+    }
+}

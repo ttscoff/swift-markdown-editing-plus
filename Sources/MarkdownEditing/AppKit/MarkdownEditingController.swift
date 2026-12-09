@@ -397,123 +397,72 @@ public final class MarkdownEditingController: NSObject {
     }
 
     public func handleKeyDown(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let key = event.charactersIgnoringModifiers ?? ""
-
-        if flags.contains(.command), !flags.contains(.option), !flags.contains(.control) {
-            // ⌘↩ is Return at the end of the line (lists continue). ⇧⌘↩ opens a blank line above.
-            if isReturnKey(event) {
-                clearMultiCursor()
-                guard let context = context() else { return false }
-                if flags.contains(.shift) {
-                    return apply(NewlineBehavior.commandShiftReturn(in: context))
-                }
-                return apply(NewlineBehavior.commandReturn(in: context, options: newlineOptions()))
+        for command in MarkdownEditingCommand.allCases {
+            guard configuration.shortcuts(for: command).contains(where: { $0.matches(event) }) else {
+                continue
             }
-            if !flags.contains(.shift) {
-                if key == "]" { return indentOrOutdent(backtab: false) }
-                if key == "[" { return indentOrOutdent(backtab: true) }
-            }
-            switch key.lowercased() {
-            case "b":
-                return handleCommand(#selector(MarkdownTextView.markdownToggleBold(_:)))
-            case "i":
-                return handleCommand(#selector(MarkdownTextView.markdownToggleItalic(_:)))
-            case "k":
-                if flags.contains(.shift) {
-                    return handleCommand(#selector(MarkdownTextView.markdownInsertImage(_:)))
-                }
-                return handleCommand(#selector(MarkdownTextView.markdownInsertLink(_:)))
-            case "/":
-                // ⌘⇧/ is Help (⌘?). Leave that alone.
-                guard !flags.contains(.shift) else { break }
-                return handleCommand(#selector(MarkdownTextView.markdownInsertHTMLComment(_:)))
-            default:
-                break
+            if perform(command) {
+                return true
             }
         }
-
-        if flags.contains(.control), flags.contains(.shift),
-           !flags.contains(.command), !flags.contains(.option),
-           key.lowercased() == "l" {
-            return splitSelectionIntoLines()
-        }
-
-        if flags.contains(.command), flags.contains(.shift), key.lowercased() == "l" {
-            return handleCommand(#selector(MarkdownTextView.markdownCycleListMarker(_:)))
-        }
-
-        // ⇧⌘> / ⇧⌘< — `charactersIgnoringModifiers` is "." / "," on a US keyboard.
-        if flags.contains(.command), flags.contains(.shift),
-           !flags.contains(.option), !flags.contains(.control) {
-            let raw = event.characters ?? ""
-            if key == ">" || key == "." || raw == ">" {
-                return handleCommand(#selector(MarkdownTextView.markdownIncreaseBlockquote(_:)))
-            }
-            if key == "<" || key == "," || raw == "<" {
-                return handleCommand(#selector(MarkdownTextView.markdownDecreaseBlockquote(_:)))
-            }
-        }
-
-        if flags.contains(.command), flags.contains(.control) {
-            switch event.keyCode {
-            case 126: return handleCommand(#selector(MarkdownTextView.markdownMoveBlockUp(_:)))
-            case 125: return handleCommand(#selector(MarkdownTextView.markdownMoveBlockDown(_:)))
-            case 123: return handleTab(backtab: true)
-            case 124: return handleTab(backtab: false)
-            default: break
-            }
-        }
-
-        if flags.contains(.command), flags.contains(.option) {
-            switch event.keyCode {
-            case 126: return handleCommand(#selector(MarkdownTextView.markdownExpandSelection(_:)))
-            case 125: return handleCommand(#selector(MarkdownTextView.markdownShrinkSelection(_:)))
-            case 17: return handleCommand(#selector(MarkdownTextView.markdownToggleTask(_:))) // T
-            default: break
-            }
-            if key == "=" || key == "+" {
-                return handleCommand(#selector(MarkdownTextView.markdownIncreaseHeading(_:)))
-            }
-            if key == "-" {
-                return handleCommand(#selector(MarkdownTextView.markdownDecreaseHeading(_:)))
-            }
-        }
-
-        // F6 / F7 (also matched via specialKey when present)
-        if isFunctionKey(event, .f6) || event.keyCode == 97 {
-            return handleCommand(#selector(MarkdownTextView.markdownMagicReference(_:)))
-        }
-        if isFunctionKey(event, .f7) || event.keyCode == 98 {
-            return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
-        }
-
-        // Reliable alternates (avoid ⌘⇧F = Find when usesFindBar is on).
-        if flags.contains(.command), flags.contains(.control),
-           !flags.contains(.option), !flags.contains(.shift) {
-            switch key.lowercased() {
-            case "r":
-                return handleCommand(#selector(MarkdownTextView.markdownMagicReference(_:)))
-            case "f":
-                return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
-            default:
-                break
-            }
-        }
-
         return false
     }
 
-    private func isFunctionKey(_ event: NSEvent, _ key: NSEvent.SpecialKey) -> Bool {
-        event.specialKey == key
-    }
-
-    /// Return / Enter, including keypad Enter (`keyCode` 76).
-    private func isReturnKey(_ event: NSEvent) -> Bool {
-        if event.keyCode == 36 || event.keyCode == 76 { return true }
-        if event.specialKey == .carriageReturn || event.specialKey == .enter { return true }
-        let key = event.charactersIgnoringModifiers ?? ""
-        return key == "\r" || key == "\n"
+    private func perform(_ command: MarkdownEditingCommand) -> Bool {
+        switch command {
+        case .bold:
+            return handleCommand(#selector(MarkdownTextView.markdownToggleBold(_:)))
+        case .italic:
+            return handleCommand(#selector(MarkdownTextView.markdownToggleItalic(_:)))
+        case .link:
+            return handleCommand(#selector(MarkdownTextView.markdownInsertLink(_:)))
+        case .image:
+            return handleCommand(#selector(MarkdownTextView.markdownInsertImage(_:)))
+        case .htmlComment:
+            return handleCommand(#selector(MarkdownTextView.markdownInsertHTMLComment(_:)))
+        case .indent:
+            return indentOrOutdent(backtab: false)
+        case .outdent:
+            return indentOrOutdent(backtab: true)
+        case .indentByArrow:
+            return handleTab(backtab: false)
+        case .outdentByArrow:
+            return handleTab(backtab: true)
+        case .commandReturn:
+            clearMultiCursor()
+            guard let context = context() else { return false }
+            return apply(NewlineBehavior.commandReturn(in: context, options: newlineOptions()))
+        case .blankLineAbove:
+            clearMultiCursor()
+            guard let context = context() else { return false }
+            return apply(NewlineBehavior.commandShiftReturn(in: context))
+        case .cycleListMarker:
+            return handleCommand(#selector(MarkdownTextView.markdownCycleListMarker(_:)))
+        case .splitIntoLines:
+            return splitSelectionIntoLines()
+        case .increaseHeading:
+            return handleCommand(#selector(MarkdownTextView.markdownIncreaseHeading(_:)))
+        case .decreaseHeading:
+            return handleCommand(#selector(MarkdownTextView.markdownDecreaseHeading(_:)))
+        case .increaseBlockquote:
+            return handleCommand(#selector(MarkdownTextView.markdownIncreaseBlockquote(_:)))
+        case .decreaseBlockquote:
+            return handleCommand(#selector(MarkdownTextView.markdownDecreaseBlockquote(_:)))
+        case .toggleTask:
+            return handleCommand(#selector(MarkdownTextView.markdownToggleTask(_:)))
+        case .moveBlockUp:
+            return handleCommand(#selector(MarkdownTextView.markdownMoveBlockUp(_:)))
+        case .moveBlockDown:
+            return handleCommand(#selector(MarkdownTextView.markdownMoveBlockDown(_:)))
+        case .expandSelection:
+            return handleCommand(#selector(MarkdownTextView.markdownExpandSelection(_:)))
+        case .shrinkSelection:
+            return handleCommand(#selector(MarkdownTextView.markdownShrinkSelection(_:)))
+        case .magicReference:
+            return handleCommand(#selector(MarkdownTextView.markdownMagicReference(_:)))
+        case .magicFootnote:
+            return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
+        }
     }
 
     public func handleMouseDown(at characterIndex: Int) -> Bool {
