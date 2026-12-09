@@ -285,42 +285,102 @@ public enum NewlineBehavior {
     }
 
     private static func tableNewline(in context: EditingContext, line: LineInfo) -> TextEdit? {
-        let content = line.content
-        guard content.contains("|"),
-              content.trimmingCharacters(in: .whitespaces).hasPrefix("|")
-                || content.contains("|") else {
-            return nil
-        }
-        // Simple pipe table row: split cells and create empty row with same structure
-        let trimmed = content.trimmingCharacters(in: .whitespaces)
-        guard trimmed.contains("|") else { return nil }
-        let parts = content.split(separator: "|", omittingEmptySubsequences: false)
-        guard parts.count >= 3 else { return nil }
-        var newCells: [String] = []
-        for (index, part) in parts.enumerated() {
-            if index == 0 || index == parts.count - 1 {
-                newCells.append(String(part))
-            } else {
-                let width = max(1, part.count)
-                newCells.append(String(repeating: " ", count: width))
+        let afterContent = line.range.location + (line.content as NSString).length
+        // Only continue the table when Return is at the end of the row.
+        guard context.selectedRange.location >= afterContent else { return nil }
+        guard let columns = recognizedTableColumns(in: context.text, line: line) else { return nil }
+
+        let cells = tableCells(in: line.content)
+        var widths = Array(repeating: 1, count: columns)
+        if cells.count == columns {
+            for (index, cell) in cells.enumerated() {
+                widths[index] = max(1, (cell as NSString).length)
             }
         }
-        // If this looks like a separator row, don't continue
-        let inner = parts.dropFirst().dropLast()
-        if inner.allSatisfy({ $0.trimmingCharacters(in: .whitespaces).allSatisfy { $0 == "-" || $0 == ":" || $0 == " " } }) {
-            return nil
-        }
-        let afterContent = line.range.location + (line.content as NSString).length
-        // Only continue the table when Return is at end of the row.
-        guard context.selectedRange.location >= afterContent else { return nil }
-        let newRow = newCells.joined(separator: "|")
-        let insertion = "\n\(newRow)"
-        // Place cursor in first cell
-        let firstCellOffset = 1 + (newCells.first?.count ?? 0)
+        let spaces = widths.map { String(repeating: " ", count: $0) }
+        let ends = pipeEnds(of: line.content)
+        var row = spaces.joined(separator: "|")
+        if ends.leading { row = "|" + row }
+        if ends.trailing { row += "|" }
+
+        let indent = line.indent
+        let insertion = "\n" + indent + row
+        let firstCell = (indent as NSString).length + (ends.leading ? 1 : 0)
         return TextEdit(
             range: NSRange(location: afterContent, length: 0),
             replacement: insertion,
-            selectedRange: NSRange(location: afterContent + 1 + firstCellOffset, length: 0)
+            selectedRange: NSRange(location: afterContent + 1 + firstCell, length: 0)
         )
+    }
+
+    /// Column count of a body row that sits under a header and a `---` separator.
+    /// A lone line with pipes (a sentence, a header, the separator itself) is not a row.
+    private static func recognizedTableColumns(in text: String, line: LineInfo) -> Int? {
+        let trimmed = line.content.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|"), !isSeparatorLine(trimmed) else { return nil }
+
+        var cursor = line
+        while cursor.range.location > 0 {
+            let prev = LineHelpers.line(in: text, containing: cursor.range.location - 1)
+            if prev.range.location >= cursor.range.location { return nil }
+            let body = prev.content.trimmingCharacters(in: .whitespaces)
+            if body.isEmpty { return nil }
+            if isSeparatorLine(body) {
+                guard prev.range.location > 0 else { return nil }
+                let header = LineHelpers.line(in: text, containing: prev.range.location - 1)
+                let headerBody = header.content.trimmingCharacters(in: .whitespaces)
+                guard !headerBody.isEmpty, !isSeparatorLine(headerBody) else { return nil }
+                let columns = tableCells(in: body).count
+                return columns >= 2 ? columns : nil
+            }
+            guard body.contains("|") else { return nil }
+            cursor = prev
+        }
+        return nil
+    }
+
+    private static func pipeEnds(of line: String) -> (leading: Bool, trailing: Bool) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return (trimmed.hasPrefix("|"), trimmed.hasSuffix("|"))
+    }
+
+    private static func tableCells(in line: String) -> [String] {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|") else {
+            return trimmed.isEmpty ? [] : [trimmed]
+        }
+        var body = trimmed
+        if body.hasPrefix("|") { body = String(body.dropFirst()) }
+        if body.hasSuffix("|") { body = String(body.dropLast()) }
+        return body.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+    }
+
+    /// A GFM delimiter row: cells of 3+ dashes with optional alignment colons.
+    private static func isSeparatorLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let cells = tableCells(in: trimmed)
+        guard !cells.isEmpty, cells.allSatisfy(isSeparatorCell) else { return false }
+        return cells.count >= 2 || trimmed.contains("|")
+    }
+
+    private static func isSeparatorCell(_ cell: String) -> Bool {
+        let trimmed = cell.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return false }
+        var index = trimmed.startIndex
+        if trimmed[index] == ":" {
+            index = trimmed.index(after: index)
+            if index == trimmed.endIndex { return false }
+        }
+        var dashes = 0
+        while index < trimmed.endIndex, trimmed[index] == "-" {
+            dashes += 1
+            index = trimmed.index(after: index)
+        }
+        guard dashes >= 3 else { return false }
+        if index < trimmed.endIndex {
+            guard trimmed[index] == ":" else { return false }
+            index = trimmed.index(after: index)
+        }
+        return index == trimmed.endIndex
     }
 }

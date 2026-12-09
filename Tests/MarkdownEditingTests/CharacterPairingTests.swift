@@ -76,6 +76,22 @@ final class CharacterPairingTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "()")
     }
 
+    func testBracketBeforeEmojiDoesNotCrash() {
+        let ctx = EditingContext(text: "🌴", selectedRange: NSRange(location: 0, length: 0))
+        let edit = CharacterPairing.edit(inserting: "[", in: ctx, options: options)
+        XCTAssertNil(edit)
+    }
+
+    func testBracketAfterEmojiDoesNotCrash() {
+        let text = "🌴"
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: (text as NSString).length, length: 0)
+        )
+        XCTAssertNil(CharacterPairing.edit(inserting: "[", in: ctx, options: options))
+        XCTAssertNil(CharacterPairing.deleteBackward(in: ctx, options: options))
+    }
+
     func testNoPairAfterLetterEvenForBracket() {
         let ctx = EditingContext(text: "foo", selectedRange: NSRange(location: 3, length: 0))
         XCTAssertNil(CharacterPairing.edit(inserting: "(", in: ctx, options: options))

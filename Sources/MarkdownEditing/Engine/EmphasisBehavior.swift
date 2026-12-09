@@ -155,11 +155,9 @@ public enum EmphasisBehavior {
             if !isBold, markerLen == 1 {
                 // Don't strip one `*` from `**word**` when toggling italic.
                 let leftExtra = contentRange.location >= markerLen + 1
-                    && Character(UnicodeScalar(ns.character(at: contentRange.location - markerLen - 1))!)
-                        == marker.first!
+                    && ns.character(atUTF16Offset: contentRange.location - markerLen - 1) == marker.first
                 let rightExtra = NSMaxRange(contentRange) + markerLen < ns.length
-                    && Character(UnicodeScalar(ns.character(at: NSMaxRange(contentRange) + markerLen))!)
-                        == marker.first!
+                    && ns.character(atUTF16Offset: NSMaxRange(contentRange) + markerLen) == marker.first
                 if leftExtra || rightExtra {
                     continue
                 }
@@ -223,8 +221,10 @@ public enum EmphasisBehavior {
     ) -> Bool {
         // Selected `*word*` that is really part of `**word**`.
         guard range.location >= 1, NSMaxRange(range) < ns.length else { return false }
-        let left = Character(UnicodeScalar(ns.character(at: range.location - 1))!)
-        let right = Character(UnicodeScalar(ns.character(at: NSMaxRange(range)))!)
+        guard let left = ns.character(atUTF16Offset: range.location - 1),
+              let right = ns.character(atUTF16Offset: NSMaxRange(range)) else {
+            return false
+        }
         return left == markerChar && right == markerChar
     }
 
@@ -237,37 +237,28 @@ public enum EmphasisBehavior {
         let letters = CharacterSet.alphanumerics.union(.init(charactersIn: "_-'"))
         var start = idx
         while start > 0 {
-            let ch = UnicodeScalar(ns.character(at: start - 1))!
-            if letters.contains(ch) {
-                start -= 1
-            } else {
-                break
-            }
+            guard let ch = ns.unicodeScalar(at: start - 1), letters.contains(ch) else { break }
+            start -= 1
         }
         var end = idx
         // If caret is on a non-word char, don't expand.
         if loc < length {
-            let ch = UnicodeScalar(ns.character(at: loc))!
-            if !letters.contains(ch), start == idx {
+            let isLetter = ns.unicodeScalar(at: loc).map { letters.contains($0) } ?? false
+            if !isLetter, start == idx {
                 // Caret between words or on punctuation — no word to wrap.
-                if loc > 0 {
-                    let prev = UnicodeScalar(ns.character(at: loc - 1))!
-                    if letters.contains(prev) {
-                        // Use word to the left (caret at end of word).
-                        end = loc
-                        return NSRange(location: start, length: end - start)
-                    }
+                let prevIsLetter = loc > 0
+                    && (ns.unicodeScalar(at: loc - 1).map { letters.contains($0) } ?? false)
+                if prevIsLetter {
+                    // Use word to the left (caret at end of word).
+                    end = loc
+                    return NSRange(location: start, length: end - start)
                 }
                 return nil
             }
         }
         while end < length {
-            let ch = UnicodeScalar(ns.character(at: end))!
-            if letters.contains(ch) {
-                end += 1
-            } else {
-                break
-            }
+            guard let ch = ns.unicodeScalar(at: end), letters.contains(ch) else { break }
+            end += 1
         }
         let range = NSRange(location: start, length: end - start)
         return range.length > 0 ? range : nil

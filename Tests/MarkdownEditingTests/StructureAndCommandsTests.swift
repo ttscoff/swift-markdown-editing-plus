@@ -136,6 +136,13 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertTrue(edit!.replacement.contains("| a   |"))
     }
 
+    func testCleanupTablesKeepsAlignmentColons() {
+        let text = "|:---|:---:|---:|"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        let edit = CleanupCommands.cleanupTables(in: ctx)
+        XCTAssertEqual(edit?.replacement, "| :--- | :---: | ---: |")
+    }
+
     func testConfigurationBinding() {
         let suiteName = "MarkdownEditingTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -178,6 +185,24 @@ final class StructureAndCommandsTests: XCTestCase {
         )
         let edit = ListMarkerCycle.cycle(in: ctx)
         XCTAssertEqual(edit?.replacement.trimmingCharacters(in: .newlines), "- paragraph")
+    }
+
+    func testEmojiDoesNotStopMagicLinkOrSelection() {
+        let text = "🌴"
+        let end = (text as NSString).length
+        let atStart = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        let atEnd = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        XCTAssertNotNil(SemanticSelection.expand(in: atStart))
+        _ = SemanticSelection.range(
+            for: .delimiter,
+            at: 1,
+            current: NSRange(location: 1, length: 0),
+            in: "\"🌴\""
+        )
+        XCTAssertNotNil(MagicLinks.handle(kind: .reference, in: atStart))
+        XCTAssertNil(MagicLinks.tabMagicLink(in: atEnd, backtab: false))
+        let bold = EmphasisBehavior.toggleBold(in: atStart)
+        XCTAssertFalse(bold.replacement.isEmpty)
     }
 
     func testTabMagicLink() {

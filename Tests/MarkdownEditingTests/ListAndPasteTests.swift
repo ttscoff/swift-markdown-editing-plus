@@ -69,6 +69,13 @@ final class ListAndPasteTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "https://example.com")
     }
 
+    func testURLPasteInsideParenthesesAroundEmojiIsBare() {
+        let text = "(🌴)"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 1, length: 0))
+        let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
+        XCTAssertEqual(edit?.replacement, "https://example.com")
+    }
+
     func testURLPasteInsideParenthesesWithExistingContentIsBare() {
         let text = "see ( )"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 5, length: 0))

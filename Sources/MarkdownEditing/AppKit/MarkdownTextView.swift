@@ -320,7 +320,7 @@ open class MarkdownTextView: NSTextView {
             // Move past a pre-existing closing bracket when we didn't insert one.
             let caret = selectedRange().location
             let ns = string as NSString
-            if caret < ns.length, Character(UnicodeScalar(ns.character(at: caret))!) == "]" {
+            if caret < ns.length, ns.character(atUTF16Offset: caret) == "]" {
                 let context = ReferenceLinkCompletion.context(in: string, at: caret)
                 if context.kind == .usage || context.kind == .definition {
                     setSelectedRange(NSRange(location: caret + 1, length: 0))

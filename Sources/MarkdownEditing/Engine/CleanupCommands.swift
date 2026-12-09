@@ -113,8 +113,8 @@ public enum CleanupCommands {
             let padded = cells.enumerated().map { i, cell in
                 let trimmed = cell.trimmingCharacters(in: .whitespaces)
                 let width = i < widths.count ? widths[i] : trimmed.count
-                if trimmed.allSatisfy({ $0 == "-" || $0 == ":" }) {
-                    return " " + String(repeating: "-", count: max(3, width)) + " "
+                if trimmed.contains("-"), trimmed.allSatisfy({ $0 == "-" || $0 == ":" }) {
+                    return " " + alignedSeparator(trimmed, width: width) + " "
                 }
                 return " " + trimmed.padding(toLength: width, withPad: " ", startingAt: 0) + " "
             }
@@ -216,5 +216,17 @@ public enum CleanupCommands {
         }
         result.append(current)
         return result
+    }
+
+    /// Separator cell padded to `width`, keeping a leading and/or trailing colon.
+    private static func alignedSeparator(_ trimmed: String, width: Int) -> String {
+        let left = trimmed.first == ":"
+        var right = trimmed.last == ":"
+        if left && right && trimmed.count == 1 {
+            right = false
+        }
+        let markers = (left ? 1 : 0) + (right ? 1 : 0)
+        let dashes = max(3, width - markers)
+        return (left ? ":" : "") + String(repeating: "-", count: dashes) + (right ? ":" : "")
     }
 }

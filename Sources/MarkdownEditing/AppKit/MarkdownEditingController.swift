@@ -588,7 +588,7 @@ public final class MarkdownEditingController: NSObject {
 
         switch context.kind {
         case .usage, .definition:
-            let hasCloser = end < ns.length && Character(UnicodeScalar(ns.character(at: end))!) == "]"
+            let hasCloser = end < ns.length && ns.character(atUTF16Offset: end) == "]"
             return ReferenceLinkCompletion.insertion(for: word, hasClosingBracket: hasCloser)
         case .wiki:
             return ReferenceLinkCompletion.wikiInsertion(for: word, in: text, after: charRange)

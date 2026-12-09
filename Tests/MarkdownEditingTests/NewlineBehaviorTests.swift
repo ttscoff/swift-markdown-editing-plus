@@ -170,6 +170,76 @@ final class NewlineBehaviorTests: XCTestCase {
         XCTAssertNil(edit)
     }
 
+    func testReturnInPipeSentenceDoesNotAddTableRow() {
+        let text = "Pick one: red | green | blue"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
+        XCTAssertNil(NewlineBehavior.edit(in: ctx, options: .init()))
+    }
+
+    func testReturnOnTableRowBuildsEmptyRowFromCellCount() {
+        let text = """
+        | red | green | blue |
+        | --- | --- | --- |
+        | one | two | three |
+        """
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        // Cells on the last row are " one ", " two ", " three " — spaces, not the words.
+        XCTAssertEqual(edit?.replacement, "\n|     |     |       |")
+        XCTAssertEqual(edit?.selectedRange.location, end + 2)
+    }
+
+    func testReturnOnTableWithoutOuterPipesDoesNotCopyOuterCells() {
+        let text = """
+        red | green | blue
+        --- | --- | ---
+        one | two | three
+        """
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "\n    |     |      ")
+        XCTAssertFalse(edit?.replacement.contains("one") ?? false)
+        XCTAssertFalse(edit?.replacement.contains("three") ?? false)
+        XCTAssertEqual(edit?.selectedRange.location, end + 1)
+    }
+
+    func testReturnOnTwoColumnTableWithoutOuterPipesContinues() {
+        let text = """
+        name | color
+        --- | ---
+        red | blue
+        """
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "\n    |     ")
+        XCTAssertEqual(edit?.selectedRange.location, end + 1)
+    }
+
+    func testReturnUnderAlignedSeparatorContinues() {
+        let text = """
+        | left | right |
+        | :--- | ---: |
+        | a | b |
+        """
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "\n|   |   |")
+    }
+
+    func testReturnOnSeparatorRowDoesNotInsertAnotherRow() {
+        let text = """
+        | a | b |
+        | --- | --- |
+        """
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        XCTAssertNil(NewlineBehavior.edit(in: ctx, options: .init()))
+    }
+
     func testReturnOnWhitespaceOnlyLineDoesNotContinueIndent() {
         let text = "- item\n  "
         let end = (text as NSString).length

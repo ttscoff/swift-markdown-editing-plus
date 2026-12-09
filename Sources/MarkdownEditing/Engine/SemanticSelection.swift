@@ -213,7 +213,7 @@ public enum SemanticSelection {
         for (open, close) in pairs {
             var stack: [Int] = []
             for i in 0..<ns.length {
-                let ch = Character(UnicodeScalar(ns.character(at: i))!)
+                guard let ch = ns.character(atUTF16Offset: i) else { continue }
                 if ch == open {
                     if open == close, let start = stack.last {
                         let range = NSRange(location: start, length: i - start + 1)
@@ -262,25 +262,19 @@ private extension NSString {
         // If caret is on/after a word character, expand that word.
         // If caret is on whitespace/punctuation, prefer the word to the left,
         // then the word to the right — never a single punctuation "word".
-        if loc > 0 {
-            let prev = UnicodeScalar(character(at: loc - 1))!
-            if wordChars.contains(prev) {
-                return rangeOfNode(
-                    at: loc - 1,
-                    start: { wordChars.contains($0) },
-                    continueForward: { wordChars.contains($0) }
-                )
-            }
+        if loc > 0, let prev = unicodeScalar(at: loc - 1), wordChars.contains(prev) {
+            return rangeOfNode(
+                at: loc - 1,
+                start: { wordChars.contains($0) },
+                continueForward: { wordChars.contains($0) }
+            )
         }
-        if loc < length {
-            let next = UnicodeScalar(character(at: loc))!
-            if wordChars.contains(next) {
-                return rangeOfNode(
-                    at: loc,
-                    start: { wordChars.contains($0) },
-                    continueForward: { wordChars.contains($0) }
-                )
-            }
+        if loc < length, let next = unicodeScalar(at: loc), wordChars.contains(next) {
+            return rangeOfNode(
+                at: loc,
+                start: { wordChars.contains($0) },
+                continueForward: { wordChars.contains($0) }
+            )
         }
         // Fallback: character under caret when not adjacent to a word (still useful for expand).
         return rangeOfNode(

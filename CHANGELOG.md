@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Demo **Settings** gear button opens the settings window
 - **⌘W** closes the Settings window when it is the focused window
+- **Emoji** no longer stops pairing, wiki titles, selection, or paste
+- **Return** adds a table row only under a real table, including tables without outer pipes
+- **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 
 ## [1.0.0] - 2026-12-08
 

@@ -54,11 +54,9 @@ public enum CharacterPairing {
 
         if isClosing(char, options: options),
            !context.hasSelection,
-           loc < length {
-            let next = Character(UnicodeScalar(ns.character(at: loc))!)
-            if next == char {
-                return TextEdit.moveCursor(to: loc + 1)
-            }
+           loc < length,
+           ns.character(atUTF16Offset: loc) == char {
+            return TextEdit.moveCursor(to: loc + 1)
         }
 
         guard let closer = closer(for: char, options: options) else { return nil }
@@ -91,9 +89,10 @@ public enum CharacterPairing {
         let loc = context.selectedRange.location
         guard loc > 0, loc < context.utf16Length else { return nil }
         let ns = context.text as NSString
-        let left = Character(UnicodeScalar(ns.character(at: loc - 1))!)
-        let right = Character(UnicodeScalar(ns.character(at: loc))!)
-        guard let expected = closer(for: left, options: options), expected == right else {
+        guard let left = ns.character(atUTF16Offset: loc - 1),
+              let right = ns.character(atUTF16Offset: loc),
+              let expected = closer(for: left, options: options),
+              expected == right else {
             return nil
         }
         return TextEdit(
@@ -109,14 +108,19 @@ public enum CharacterPairing {
     public static func canStartPair(at location: Int, inserting char: Character, in text: NSString) -> Bool {
         // `|testing` + `[` must not become `[]|testing`.
         if location < text.length {
-            let next = Character(UnicodeScalar(text.character(at: location))!)
+            // A surrogate (emoji) is a real character, so it blocks pairing.
+            guard let next = text.character(atUTF16Offset: location) else {
+                return false
+            }
             if !next.isWhitespace && !next.isNewline {
                 return false
             }
         }
 
         if location <= 0 { return true }
-        let prev = Character(UnicodeScalar(text.character(at: location - 1))!)
+        guard let prev = text.character(atUTF16Offset: location - 1) else {
+            return false
+        }
         if prev.isWhitespace || prev.isNewline { return true }
         // [label][id] and [label](url)
         if prev == "]", (char == "[" || char == "(") { return true }
@@ -147,9 +151,10 @@ public enum CharacterPairing {
         let loc = context.selectedRange.location
         guard loc > 0, loc < context.utf16Length else { return nil }
         let ns = context.text as NSString
-        let left = Character(UnicodeScalar(ns.character(at: loc - 1))!)
-        let right = Character(UnicodeScalar(ns.character(at: loc))!)
-        guard let expected = closer(for: left, options: options), expected == right else {
+        guard let left = ns.character(atUTF16Offset: loc - 1),
+              let right = ns.character(atUTF16Offset: loc),
+              let expected = closer(for: left, options: options),
+              expected == right else {
             return nil
         }
         return TextEdit(

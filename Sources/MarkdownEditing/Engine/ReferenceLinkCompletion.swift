@@ -72,13 +72,14 @@ public enum ReferenceLinkCompletion {
 
         let titleStart = open.location + 2
         guard titleStart <= location else { return nil }
-        if titleStart < location {
-            let first = Character(UnicodeScalar(ns.character(at: titleStart))!)
-            if first.isWhitespace || first.isNewline { return nil }
+        if titleStart < location,
+           let first = ns.character(atUTF16Offset: titleStart),
+           first.isWhitespace || first.isNewline {
+            return nil
         }
         for index in titleStart..<location {
-            let ch = Character(UnicodeScalar(ns.character(at: index))!)
-            if ch == "[" || ch == "]" || ch == "|" || ch == "#" {
+            if let ch = ns.character(atUTF16Offset: index),
+               ch == "[" || ch == "]" || ch == "|" || ch == "#" {
                 return nil
             }
         }
@@ -134,7 +135,7 @@ public enum ReferenceLinkCompletion {
             let next = ns.substring(with: NSRange(location: end, length: 2))
             if next == "]]" { return title }
         }
-        if end < ns.length, Character(UnicodeScalar(ns.character(at: end))!) == "]" {
+        if end < ns.length, ns.character(atUTF16Offset: end) == "]" {
             // single ] — still add one more for wiki
             return title + "]"
         }

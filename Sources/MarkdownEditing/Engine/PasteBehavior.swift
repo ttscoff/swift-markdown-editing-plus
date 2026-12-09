@@ -54,23 +54,25 @@ public enum PasteBehavior {
         var i = loc - 1
         var foundOpen = false
         while i >= 0 {
-            let ch = Character(UnicodeScalar(ns.character(at: i))!)
-            if ch == ")" { return false }
-            if ch == "(" {
-                foundOpen = true
-                break
+            if let ch = ns.character(atUTF16Offset: i) {
+                if ch == ")" { return false }
+                if ch == "(" {
+                    foundOpen = true
+                    break
+                }
+                if ch == "\n" { return false }
             }
-            if ch == "\n" { return false }
             i -= 1
         }
         guard foundOpen else { return false }
 
         var j = loc
         while j < ns.length {
-            let ch = Character(UnicodeScalar(ns.character(at: j))!)
-            if ch == "(" { return false }
-            if ch == ")" { return true }
-            if ch == "\n" { return false }
+            if let ch = ns.character(atUTF16Offset: j) {
+                if ch == "(" { return false }
+                if ch == ")" { return true }
+                if ch == "\n" { return false }
+            }
             j += 1
         }
         return false

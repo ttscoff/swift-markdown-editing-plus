@@ -29,9 +29,9 @@ public enum MagicLinks {
         guard ns.length > 0 else { return nil }
 
         let insertAt: Int
-        if loc > 0, Character(UnicodeScalar(ns.character(at: loc - 1))!) == "]" {
+        if loc > 0, ns.character(atUTF16Offset: loc - 1) == "]" {
             insertAt = loc
-        } else if loc < ns.length, Character(UnicodeScalar(ns.character(at: loc))!) == "]" {
+        } else if loc < ns.length, ns.character(atUTF16Offset: loc) == "]" {
             insertAt = loc + 1
         } else {
             return nil
@@ -110,9 +110,11 @@ public enum MagicLinks {
 
         // Prefer word containing caret, else word to the left.
         if start < ns.length {
-            let ch = UnicodeScalar(ns.character(at: start))!
-            if !letters.contains(ch) {
-                if start > 0, letters.contains(UnicodeScalar(ns.character(at: start - 1))!) {
+            let isLetter = ns.unicodeScalar(at: start).map { letters.contains($0) } ?? false
+            if !isLetter {
+                let prevIsLetter = start > 0
+                    && (ns.unicodeScalar(at: start - 1).map { letters.contains($0) } ?? false)
+                if prevIsLetter {
                     start -= 1
                 } else {
                     return nil
@@ -120,11 +122,11 @@ public enum MagicLinks {
             }
         }
         var i = start
-        while i > 0, letters.contains(UnicodeScalar(ns.character(at: i - 1))!) {
+        while i > 0, let prev = ns.unicodeScalar(at: i - 1), letters.contains(prev) {
             i -= 1
         }
         var j = start
-        while j < ns.length, letters.contains(UnicodeScalar(ns.character(at: j))!) {
+        while j < ns.length, let ch = ns.unicodeScalar(at: j), letters.contains(ch) {
             j += 1
         }
         let range = NSRange(location: i, length: j - i)
@@ -184,12 +186,11 @@ public enum MagicLinks {
         // If inside a word, insert after the word
         var end = loc
         while end < ns.length {
-            let ch = ns.character(at: end)
-            if CharacterSet.alphanumerics.contains(UnicodeScalar(ch)!) {
-                end += 1
-            } else {
+            guard let scalar = ns.unicodeScalar(at: end),
+                  CharacterSet.alphanumerics.contains(scalar) else {
                 break
             }
+            end += 1
         }
         return end
     }

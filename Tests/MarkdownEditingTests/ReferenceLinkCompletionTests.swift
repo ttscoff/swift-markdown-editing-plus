@@ -24,6 +24,23 @@ final class ReferenceLinkCompletionTests: XCTestCase {
         XCTAssertEqual((text as NSString).substring(with: ctx.range), "re")
     }
 
+    func testWikiTitleWithEmojiDoesNotCrash() {
+        let text = "[[Urlaub 🌴"
+        let ctx = ReferenceLinkCompletion.context(in: text, at: (text as NSString).length)
+        XCTAssertEqual(ctx.kind, .wiki)
+        XCTAssertEqual((text as NSString).substring(with: ctx.range), "Urlaub 🌴")
+    }
+
+    func testWikiInsertionBeforeEmojiDoesNotCrash() {
+        let text = "[[x🌴"
+        let inserted = ReferenceLinkCompletion.wikiInsertion(
+            for: "Title",
+            in: text,
+            after: NSRange(location: 2, length: 1)
+        )
+        XCTAssertEqual(inserted, "Title]]")
+    }
+
     func testWikiTakesPriorityOverDefinition() {
         let text = "[[Getting"
         let ctx = ReferenceLinkCompletion.context(in: text, at: (text as NSString).length)
