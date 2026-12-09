@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import MarkdownEditing
 
@@ -154,13 +155,15 @@ final class CaretStyleTests: XCTestCase {
 
     func testSetCaretStyleReplacesTheProvider() {
         let config = MarkdownEditingConfiguration()
-        var redraws = 0
-        config.setCaretDisplayHandler { redraws += 1 }
+        let redraws = OSAllocatedUnfairLock(initialState: 0)
+        config.setCaretDisplayHandler {
+            redraws.withLock { $0 += 1 }
+        }
         config.bindCaretStyle { CaretStyle(shape: .block, motion: .steady) }
         XCTAssertEqual(config.resolvedCaretStyle(), CaretStyle(shape: .block, motion: .steady))
         config.setCaretStyle(CaretStyle(shape: .underline, motion: .pulse))
         XCTAssertEqual(config.resolvedCaretStyle(), CaretStyle(shape: .underline, motion: .pulse))
-        XCTAssertEqual(redraws, 2)
+        XCTAssertEqual(redraws.withLock { $0 }, 2)
     }
 
     func testBindClearsTheFixedStyle() {
