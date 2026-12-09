@@ -296,7 +296,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 | Area | Flags |
 |------|--------|
-| Typing | `multipleCursors`, `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
+| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
@@ -306,6 +306,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 ### Typing notes
 
+- **`htmlTagClosing`** (default on) — typing `/` immediately after `<` closes the nearest HTML tag that is still open.
 - **`indentOutdent`** — enables Tab / Shift-Tab and ⌘] / ⌘[ (insert unit, indent, outdent). Off → AppKit’s default tab behavior, and the bracket shortcuts do nothing.
 - **`softTabs`** — when indent mode is tabs or detect-from-document, Tab inserts spaces (`style.tabWidth`) instead of a literal tab.
 - **`tabIndentsListItems`** (default on) — Tab / Shift-Tab and ⌘] / ⌘[ anywhere on a list item (or its indented continuation) indent or outdent that line instead of inserting a tab. Turn off if you want literal tabs inside list text.

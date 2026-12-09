@@ -4,6 +4,7 @@ import Foundation
 public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     // Typing
     case characterPairing
+    case htmlTagClosing
     case bracePairing
     case highlightWrap
     case strikethroughWrap
@@ -62,6 +63,7 @@ extension MarkdownEditingFeature {
     public var defaultEnabled: Bool {
         switch self {
         case .characterPairing,
+             .htmlTagClosing,
              .codeFencePairing,
              .listContinuation,
              .emptyItemCleanup,

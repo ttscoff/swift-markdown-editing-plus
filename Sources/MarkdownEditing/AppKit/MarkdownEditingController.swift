@@ -220,6 +220,10 @@ public final class MarkdownEditingController: NSObject {
 
     public func handleInsert(_ string: String) -> Bool {
         guard let context = context() else { return false }
+        if enabled(.htmlTagClosing),
+           let edit = HTMLTagClosing.edit(inserting: string, in: context) {
+            return apply(edit)
+        }
         let options = CharacterPairing.Options(
             enableStandardPairs: enabled(.characterPairing),
             enableBracePairing: enabled(.bracePairing),

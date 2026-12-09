@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import MarkdownEditing
 
@@ -175,5 +176,48 @@ final class HTMLTagClosingTests: XCTestCase {
         XCTAssertNil(edit("<div><|", selectionLength: 1))
         XCTAssertNil(edit("<div><|", inserting: "</div>"))
         XCTAssertNil(edit("|"))
+    }
+
+    func testHTMLTagClosingDefaultsOn() {
+        XCTAssertTrue(MarkdownEditingFeature.htmlTagClosing.defaultEnabled)
+    }
+
+    @MainActor
+    func testHandleInsertCompletesTheOpenTag() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "<div><"
+        textView.setSelectedRange(NSRange(location: 6, length: 0))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.characterPairing, enabled: false)
+
+        XCTAssertTrue(controller.handleInsert("/"))
+        XCTAssertEqual(textView.string, "<div></div>")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 11, length: 0))
+    }
+
+    @MainActor
+    func testHandleInsertLeavesTheSlashAloneWhenDisabled() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "<div><"
+        textView.setSelectedRange(NSRange(location: 6, length: 0))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.htmlTagClosing, enabled: false)
+
+        XCTAssertFalse(controller.handleInsert("/"))
+        XCTAssertEqual(textView.string, "<div><")
+    }
+
+    @MainActor
+    func testHandleInsertFallsThroughWhenNothingIsOpen() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "<"
+        textView.setSelectedRange(NSRange(location: 1, length: 0))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+
+        XCTAssertFalse(controller.handleInsert("/"))
+        XCTAssertEqual(textView.string, "<")
     }
 }
