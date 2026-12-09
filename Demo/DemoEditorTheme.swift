@@ -8,6 +8,7 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
     case paper
     case mono
     case modern
+    case hearth
 
     var id: String { rawValue }
 
@@ -16,6 +17,7 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
         case .paper: return "Paper"
         case .mono: return "Mono"
         case .modern: return "Modern"
+        case .hearth: return "Hearth"
         }
     }
 
@@ -24,6 +26,7 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
         case .paper: return "Warm paper, New York / Georgia, 1.5 line height"
         case .mono: return "White, black SF Mono"
         case .modern: return "White, Avenir Next"
+        case .hearth: return "Cream #f5dfbb page, brown #562c2c text. Pair with the Hearth syntax theme."
         }
     }
 
@@ -112,6 +115,21 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
                 background: .white,
                 text: NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.14, alpha: 1),
                 lineHeightMultiple: 1.25
+            )
+        case .hearth:
+            let size: CGFloat = 16
+            let font: NSFont
+            if let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif),
+               let resolved = NSFont(descriptor: serif, size: size) {
+                font = resolved
+            } else {
+                font = NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
+            }
+            return Appearance(
+                font: font,
+                background: NSColor(srgbRed: 0xF5 / 255, green: 0xDF / 255, blue: 0xBB / 255, alpha: 1),
+                text: NSColor(srgbRed: 0x56 / 255, green: 0x2C / 255, blue: 0x2C / 255, alpha: 1),
+                lineHeightMultiple: 1.45
             )
         }
     }

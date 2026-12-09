@@ -75,6 +75,11 @@ private struct MagicLinkCommands: Commands {
                 }
             }
             .keyboardShortcut("f", modifiers: [.command, .control])
+
+            Button("HTML Comment") {
+                DemoEditorActions.insertHTMLComment()
+            }
+            .keyboardShortcut("/", modifiers: .command)
         }
     }
 }

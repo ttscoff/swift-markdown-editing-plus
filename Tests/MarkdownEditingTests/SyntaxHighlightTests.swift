@@ -94,6 +94,37 @@ final class SyntaxHighlightTests: XCTestCase {
         XCTAssertTrue(spans.contains { $0.kind == .emphasis })
     }
 
+    func testHTMLCommentGraysMarkersAndContent() {
+        let text = "see <!-- hidden **bold** --> next"
+        let spans = MarkdownSyntaxSpans.spans(in: text)
+        let comments = spans.filter { $0.kind == .comment }
+        XCTAssertEqual(comments.count, 1)
+        XCTAssertEqual((text as NSString).substring(with: comments[0].range), "<!-- hidden **bold** -->")
+        let bold = (text as NSString).range(of: "bold")
+        XCTAssertFalse(spans.contains {
+            $0.kind == .bold && NSIntersectionRange($0.range, bold).length > 0
+        })
+    }
+
+    func testHTMLCommentCanSpanLines() {
+        let text = "<!--\nline\n-->"
+        let spans = MarkdownSyntaxSpans.spans(in: text).filter { $0.kind == .comment }
+        XCTAssertEqual(spans.count, 1)
+        XCTAssertEqual(spans[0].range, NSRange(location: 0, length: (text as NSString).length))
+    }
+
+    func testUnclosedHTMLCommentIsNotHighlighted() {
+        let text = "<!-- still writing"
+        XCTAssertFalse(MarkdownSyntaxSpans.spans(in: text).contains { $0.kind == .comment })
+    }
+
+    func testHTMLCommentInsideFenceStaysCode() {
+        let text = "```\n<!-- code -->\n```"
+        let spans = MarkdownSyntaxSpans.spans(in: text)
+        XCTAssertFalse(spans.contains { $0.kind == .comment })
+        XCTAssertTrue(spans.contains { $0.kind == .code })
+    }
+
     func testHeadingLevelsAreDetected() {
         let text = "# One\n## Two\n### Three"
         let spans = MarkdownSyntaxSpans.spans(in: text)

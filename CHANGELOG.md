@@ -10,6 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New
 
 - **Syntax theme JSON** sets heading, emphasis, bold, italic, code, link, quote, list, and fence colors in one file
+- Demo **Syntax theme** picker switches System, Ink, Signal, and Hearth color files
+- Demo **Hearth** editor theme uses a cream page and brown text to match the Hearth syntax colors
+- **Blockquote level** shortcuts add or remove one quote marker with Shift-Command-> and Shift-Command-<
+- **⌘] / ⌘[** indent and outdent the current line or selection
+
+### Changed
+
+- **⌘↩** continues a list, quote, fence, or table row from the end of the current line
+
+### Fixed
+
+- Demo **Settings** gear button opens the settings window
+- **⌘W** closes the Settings window when it is the focused window
 
 ## [1.0.0] - 2026-12-08
 

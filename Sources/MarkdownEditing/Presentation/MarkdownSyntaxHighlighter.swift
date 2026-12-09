@@ -15,6 +15,8 @@ public enum MarkdownSyntaxSpans {
         case italic
         case link
         case fence
+        /// HTML comment, markers and text together.
+        case comment
     }
 
     public struct Span: Equatable, Sendable {
@@ -30,28 +32,34 @@ public enum MarkdownSyntaxSpans {
 
         var result: [Span] = []
         let fenceRanges = matchedFenceRanges(in: text)
+        let comments = htmlCommentRanges(in: text, fenceBodies: fenceRanges.body)
 
         func inFenceBody(_ range: NSRange) -> Bool {
             fenceRanges.body.contains { NSIntersectionRange($0, range).length > 0 }
         }
 
+        func emit(_ range: NSRange, kind: Kind) {
+            guard !inFenceBody(range) else { return }
+            for piece in subtracting(comments, from: range) where piece.length > 0 {
+                result.append(Span(range: piece, kind: kind))
+            }
+        }
+
         func append(pattern: String, kind: Kind, options: NSRegularExpression.Options = []) {
             guard let regex = try? NSRegularExpression(pattern: pattern, options: options) else { return }
             for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                if inFenceBody(match.range) { continue }
-                result.append(Span(range: match.range, kind: kind))
+                emit(match.range, kind: kind)
             }
         }
 
         func appendEmphasis(pattern: String, trait: Kind) {
             guard let regex = try? NSRegularExpression(pattern: pattern) else { return }
             for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                if inFenceBody(match.range) { continue }
-                result.append(Span(range: match.range, kind: .emphasis))
+                emit(match.range, kind: .emphasis)
                 for i in 1..<match.numberOfRanges {
                     let inner = match.range(at: i)
                     if inner.location != NSNotFound, inner.length > 0 {
-                        result.append(Span(range: inner, kind: trait))
+                        emit(inner, kind: trait)
                         break
                     }
                 }
@@ -64,10 +72,9 @@ public enum MarkdownSyntaxSpans {
             options: .anchorsMatchLines
         ) {
             for match in headingRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                if inFenceBody(match.range) { continue }
                 let levelRange = match.range(at: 1)
                 let level = levelRange.location != NSNotFound ? levelRange.length : 1
-                result.append(Span(range: match.range, kind: .heading(level: min(6, max(1, level)))))
+                emit(match.range, kind: .heading(level: min(6, max(1, level))))
             }
         }
 
@@ -94,8 +101,44 @@ public enum MarkdownSyntaxSpans {
         for range in fenceRanges.body {
             result.append(Span(range: range, kind: .code))
         }
+        for range in comments {
+            result.append(Span(range: range, kind: .comment))
+        }
 
         return result
+    }
+
+    /// Closed `<!-- -->` ranges. Comments inside a fenced code body stay code.
+    private static func htmlCommentRanges(in text: String, fenceBodies: [NSRange]) -> [NSRange] {
+        let ns = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"<!--[\s\S]*?-->"#) else { return [] }
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            let range = match.range
+            let inFence = fenceBodies.contains { NSIntersectionRange($0, range).length > 0 }
+            return inFence ? nil : range
+        }
+    }
+
+    /// Pieces of `range` that do not overlap `cuts`.
+    private static func subtracting(_ cuts: [NSRange], from range: NSRange) -> [NSRange] {
+        var pieces = [range]
+        for cut in cuts {
+            pieces = pieces.flatMap { piece -> [NSRange] in
+                let overlap = NSIntersectionRange(piece, cut)
+                guard overlap.length > 0 else { return [piece] }
+                var kept: [NSRange] = []
+                if overlap.location > piece.location {
+                    kept.append(NSRange(location: piece.location, length: overlap.location - piece.location))
+                }
+                let end = NSMaxRange(overlap)
+                let pieceEnd = NSMaxRange(piece)
+                if end < pieceEnd {
+                    kept.append(NSRange(location: end, length: pieceEnd - end))
+                }
+                return kept
+            }
+        }
+        return pieces
     }
 
     private struct FenceRanges {
@@ -155,6 +198,8 @@ public final class MarkdownSyntaxHighlighter {
         public var quote: NSColor
         public var list: NSColor
         public var fence: NSColor
+        /// HTML comments, markers and text. Defaults to a light gray.
+        public var comment: NSColor
 
         public static let `default` = Colors(
             heading: .systemBlue,
@@ -175,7 +220,8 @@ public final class MarkdownSyntaxHighlighter {
             list: NSColor,
             fence: NSColor,
             bold: NSColor? = nil,
-            italic: NSColor? = nil
+            italic: NSColor? = nil,
+            comment: NSColor? = nil
         ) {
             self.heading = heading
             self.emphasis = emphasis
@@ -186,6 +232,7 @@ public final class MarkdownSyntaxHighlighter {
             self.quote = quote
             self.list = list
             self.fence = fence
+            self.comment = comment ?? .tertiaryLabelColor
         }
     }
 
@@ -268,6 +315,7 @@ public final class MarkdownSyntaxHighlighter {
         case .italic: return colors.italic
         case .link: return colors.link
         case .fence: return colors.fence
+        case .comment: return colors.comment
         }
     }
 

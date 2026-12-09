@@ -25,7 +25,9 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case boldItalic
     case listMarkerCycle
     case headingLevel
+    case blockquoteLevel
     case markdownLink
+    case htmlComment
     case magicReferenceLink
     case magicFootnote
     case moveBlock
@@ -69,7 +71,9 @@ extension MarkdownEditingFeature {
              .boldItalic,
              .listMarkerCycle,
              .headingLevel,
+             .blockquoteLevel,
              .markdownLink,
+             .htmlComment,
              .magicReferenceLink,
              .magicFootnote,
              .moveBlock,

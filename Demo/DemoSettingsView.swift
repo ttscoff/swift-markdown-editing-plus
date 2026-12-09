@@ -25,7 +25,19 @@ struct DemoSettingsView: View {
                 Text(prefs.editorTheme.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Syntax colors are Demo/syntax-theme.json. Use a hex color or a system color name. This picker changes the font, background, and line height.")
+                Text("Font, background, and line height. Syntax colors are the picker below.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Syntax theme") {
+                Picker("Syntax", selection: syntaxThemeBinding) {
+                    ForEach(DemoSyntaxTheme.allCases) { theme in
+                        Text(theme.label).tag(theme)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text(prefs.syntaxTheme.detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -102,6 +114,10 @@ struct DemoSettingsView: View {
 
     private var themeBinding: Binding<DemoEditorTheme> {
         Binding(get: { prefs.editorTheme }, set: { prefs.editorTheme = $0 })
+    }
+
+    private var syntaxThemeBinding: Binding<DemoSyntaxTheme> {
+        Binding(get: { prefs.syntaxTheme }, set: { prefs.syntaxTheme = $0 })
     }
 
     private var focusBinding: Binding<MarkdownFocusMode> {

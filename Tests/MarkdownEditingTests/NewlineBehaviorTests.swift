@@ -83,14 +83,32 @@ final class NewlineBehaviorTests: XCTestCase {
         XCTAssertEqual(edit?.range.location, 0)
     }
 
-    func testCommandReturnInsertsAtEndOfParagraph() {
+    func testCommandReturnContinuesListFromEndOfLine() {
         let text = "- item still here\nnext"
-        // Caret in the middle of the list line — ⌘↩ goes to end of paragraph, plain newline.
+        // Caret in the middle — ⌘↩ is Return at the end of this line, so the list continues.
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 4, length: 0))
         let edit = NewlineBehavior.commandReturn(in: ctx)
-        XCTAssertEqual(edit.replacement, "\n")
+        XCTAssertEqual(edit.replacement, "\n- ")
         XCTAssertEqual(edit.range.location, 17) // after "here", before "\nnext"
-        XCTAssertEqual(edit.selectedRange.location, 18)
+        XCTAssertEqual(edit.selectedRange.location, 20) // after "\n- "
+    }
+
+    func testCommandReturnUsesTheMarkerOnThatLine() {
+        let text = "1. one\n* two"
+        let star = (text as NSString).range(of: "*").location
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: star + 2, length: 0))
+        let edit = NewlineBehavior.commandReturn(in: ctx)
+        XCTAssertEqual(edit.replacement, "\n* ")
+        XCTAssertEqual(edit.range.location, (text as NSString).length)
+    }
+
+    func testCommandReturnOnPlainLineInsertsNewlineAtEnd() {
+        let text = "hello world\nnext"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 2, length: 0))
+        let edit = NewlineBehavior.commandReturn(in: ctx)
+        XCTAssertEqual(edit.replacement, "\n")
+        XCTAssertEqual(edit.range.location, 11)
+        XCTAssertEqual(edit.selectedRange.location, 12)
     }
 
     func testCommandShiftReturnInsertsBlankLineAbove() {

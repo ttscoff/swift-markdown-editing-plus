@@ -13,6 +13,7 @@ final class DemoPreferences: ObservableObject {
     static let indentModeKey = "MarkdownEditing.Demo.IndentMode"
     static let tabWidthKey = "MarkdownEditing.Demo.TabWidth"
     static let editorThemeKey = "MarkdownEditing.Demo.EditorTheme"
+    static let syntaxThemeKey = "MarkdownEditing.Demo.SyntaxTheme"
     static let focusModeKey = "MarkdownEditing.Demo.FocusMode"
     static let typewriterModeKey = "MarkdownEditing.Demo.TypewriterMode"
 
@@ -148,6 +149,20 @@ final class DemoPreferences: ObservableObject {
         }
     }
 
+    var syntaxTheme: DemoSyntaxTheme {
+        get {
+            if let raw = defaults.string(forKey: Self.syntaxThemeKey),
+               let value = DemoSyntaxTheme(rawValue: raw) {
+                return value
+            }
+            return .system
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Self.syntaxThemeKey)
+            objectWillChange.send()
+        }
+    }
+
     var focusMode: MarkdownFocusMode {
         get {
             if let raw = defaults.string(forKey: Self.focusModeKey),
@@ -203,6 +218,7 @@ final class DemoPreferences: ObservableObject {
         indentPreference = .detect
         tabWidth = 4
         editorTheme = .mono
+        syntaxTheme = .system
         focusMode = .off
         typewriterMode = .off
         // Style setters already send objectWillChange; ensure one more for features.
@@ -244,6 +260,7 @@ final class DemoPreferences: ObservableObject {
             Self.indentModeKey: IndentPreference.detect.rawValue,
             Self.tabWidthKey: 4,
             Self.editorThemeKey: DemoEditorTheme.mono.rawValue,
+            Self.syntaxThemeKey: DemoSyntaxTheme.system.rawValue,
             Self.focusModeKey: MarkdownFocusMode.off.rawValue,
             Self.typewriterModeKey: MarkdownTypewriterMode.off.rawValue
         ]
@@ -273,7 +290,8 @@ extension MarkdownEditingFeature {
         ]),
         ("Shortcuts / paste", [
             .smartURLPaste, .smartListPaste, .boldItalic, .listMarkerCycle, .headingLevel,
-            .markdownLink, .magicReferenceLink, .magicFootnote, .moveBlock, .semanticSelection
+            .blockquoteLevel,
+            .markdownLink, .htmlComment, .magicReferenceLink, .magicFootnote, .moveBlock, .semanticSelection
         ]),
         ("nvALT extras", [
             .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .wikiCompletion

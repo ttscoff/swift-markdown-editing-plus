@@ -136,6 +136,17 @@ public final class MarkdownEditingController: NSObject {
         configuration.isEnabled(feature)
     }
 
+    private func newlineOptions() -> NewlineBehavior.Options {
+        NewlineBehavior.Options(
+            codeFencePairing: enabled(.codeFencePairing),
+            listContinuation: enabled(.listContinuation),
+            emptyItemCleanup: enabled(.emptyItemCleanup),
+            blockquoteContinuation: enabled(.blockquoteContinuation),
+            headerContinuation: enabled(.headerContinuation),
+            tableRowContinuation: enabled(.tableRowContinuation)
+        )
+    }
+
     @discardableResult
     private func apply(_ edit: TextEdit?) -> Bool {
         guard let edit, let textView else { return false }
@@ -221,15 +232,7 @@ public final class MarkdownEditingController: NSObject {
 
     public func handleNewline() -> Bool {
         guard let context = context() else { return false }
-        let options = NewlineBehavior.Options(
-            codeFencePairing: enabled(.codeFencePairing),
-            listContinuation: enabled(.listContinuation),
-            emptyItemCleanup: enabled(.emptyItemCleanup),
-            blockquoteContinuation: enabled(.blockquoteContinuation),
-            headerContinuation: enabled(.headerContinuation),
-            tableRowContinuation: enabled(.tableRowContinuation)
-        )
-        return apply(NewlineBehavior.edit(in: context, options: options))
+        return apply(NewlineBehavior.edit(in: context, options: newlineOptions()))
     }
 
     public func handleTab(backtab: Bool) -> Bool {
@@ -240,7 +243,12 @@ public final class MarkdownEditingController: NSObject {
             return apply(edit)
         }
 
-        guard enabled(.indentOutdent) else { return false }
+        return indentOrOutdent(backtab: backtab)
+    }
+
+    /// Indent / outdent without Tab’s magic-link completion.
+    private func indentOrOutdent(backtab: Bool) -> Bool {
+        guard enabled(.indentOutdent), let context = context() else { return false }
         return apply(
             IndentBehavior.tabEdit(
                 in: context,
@@ -282,12 +290,23 @@ public final class MarkdownEditingController: NSObject {
         case #selector(MarkdownTextView.markdownInsertLink(_:)):
             guard enabled(.markdownLink) else { return false }
             return apply(EmphasisBehavior.insertMarkdownLink(in: context))
+        case #selector(MarkdownTextView.markdownInsertHTMLComment(_:)):
+            guard enabled(.htmlComment) else { return false }
+            return apply(HTMLComment.insert(in: context))
         case #selector(MarkdownTextView.markdownIncreaseHeading(_:)):
             guard enabled(.headingLevel) else { return false }
             return apply(EmphasisBehavior.adjustHeadingLevel(in: context, delta: 1))
         case #selector(MarkdownTextView.markdownDecreaseHeading(_:)):
             guard enabled(.headingLevel) else { return false }
             return apply(EmphasisBehavior.adjustHeadingLevel(in: context, delta: -1))
+        case #selector(MarkdownTextView.markdownIncreaseBlockquote(_:)):
+            guard enabled(.blockquoteLevel) else { return false }
+            _ = apply(BlockquoteBehavior.adjustLevel(in: context, delta: 1))
+            return true
+        case #selector(MarkdownTextView.markdownDecreaseBlockquote(_:)):
+            guard enabled(.blockquoteLevel) else { return false }
+            _ = apply(BlockquoteBehavior.adjustLevel(in: context, delta: -1))
+            return true
         case #selector(MarkdownTextView.markdownToggleTask(_:)):
             guard enabled(.taskLists) else { return false }
             return apply(TaskLists.toggleMarker(in: context))
@@ -354,13 +373,17 @@ public final class MarkdownEditingController: NSObject {
         let key = event.charactersIgnoringModifiers ?? ""
 
         if flags.contains(.command), !flags.contains(.option), !flags.contains(.control) {
-            // TextMate ⌘↩ / ⇧⌘↩ — plain newline at paragraph end / blank line above.
+            // ⌘↩ is Return at the end of the line (lists continue). ⇧⌘↩ opens a blank line above.
             if isReturnKey(event) {
                 guard let context = context() else { return false }
                 if flags.contains(.shift) {
                     return apply(NewlineBehavior.commandShiftReturn(in: context))
                 }
-                return apply(NewlineBehavior.commandReturn(in: context))
+                return apply(NewlineBehavior.commandReturn(in: context, options: newlineOptions()))
+            }
+            if !flags.contains(.shift) {
+                if key == "]" { return indentOrOutdent(backtab: false) }
+                if key == "[" { return indentOrOutdent(backtab: true) }
             }
             switch key.lowercased() {
             case "b":
@@ -369,6 +392,10 @@ public final class MarkdownEditingController: NSObject {
                 return handleCommand(#selector(MarkdownTextView.markdownToggleItalic(_:)))
             case "k":
                 return handleCommand(#selector(MarkdownTextView.markdownInsertLink(_:)))
+            case "/":
+                // ⌘⇧/ is Help (⌘?). Leave that alone.
+                guard !flags.contains(.shift) else { break }
+                return handleCommand(#selector(MarkdownTextView.markdownInsertHTMLComment(_:)))
             default:
                 break
             }
@@ -376,6 +403,18 @@ public final class MarkdownEditingController: NSObject {
 
         if flags.contains(.command), flags.contains(.shift), key.lowercased() == "l" {
             return handleCommand(#selector(MarkdownTextView.markdownCycleListMarker(_:)))
+        }
+
+        // ⇧⌘> / ⇧⌘< — `charactersIgnoringModifiers` is "." / "," on a US keyboard.
+        if flags.contains(.command), flags.contains(.shift),
+           !flags.contains(.option), !flags.contains(.control) {
+            let raw = event.characters ?? ""
+            if key == ">" || key == "." || raw == ">" {
+                return handleCommand(#selector(MarkdownTextView.markdownIncreaseBlockquote(_:)))
+            }
+            if key == "<" || key == "," || raw == "<" {
+                return handleCommand(#selector(MarkdownTextView.markdownDecreaseBlockquote(_:)))
+            }
         }
 
         if flags.contains(.command), flags.contains(.control) {

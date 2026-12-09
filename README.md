@@ -17,7 +17,7 @@ A small macOS app with open/save and every feature enabled:
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/syntax-theme.json` for syntax colors. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir, Hearth) plus **syntax themes** (System, Ink, Signal, Hearth) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
@@ -28,15 +28,18 @@ Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) un
 | Shortcut | Behavior |
 |----------|----------|
 | ⌘B / ⌘I / ⌘K | Toggle bold / italic / insert Markdown link |
+| ⌘/ | Wrap the selection in an HTML comment, or insert `<!-- -->` and leave the caret inside |
 | Tab | Outside lists: insert a tab or soft-tab spaces. On a list item (with `tabIndentsListItems`): indent the item. Soft tabs follow `style.indentMode` / `softTabs`. |
 | ⇧Tab | Outdent the current line / list item |
+| ⌘] / ⌘[ | Indent / outdent the current line or selection |
 | ⌃⌘→ / ⌃⌘← | Indent / outdent (same handlers as Tab / ⇧Tab) |
-| ⌘↩ | Plain newline at end of paragraph (skips list/quote/heading continuation) |
+| ⌘↩ | From anywhere on the line, the same as Return at the end of that line. A list continues with that line’s marker (`-`, `1.`, `- [ ]`) and does not split at the caret. Quotes, fences, and table rows continue the same way. A plain line gets a newline at the end. |
 | ⇧⌘↩ | Blank line above the current paragraph |
 | Return on a list / quote / fence | At end: continue or pair markers. Mid-line: split at the caret (lists/quotes get a new marker). Indented continuation lines keep their indent; blank or whitespace-only lines start the next line at column 0. |
 | ⇧⌘L | Cycle list marker (`-` / `*` / `+` / ordered / task, per style) |
 | ⌥⌘= or ⌥⌘+ | Increase ATX heading level |
 | ⌥⌘- | Decrease ATX heading level |
+| ⇧⌘> / ⇧⌘< | Add / remove one blockquote level on each selected line |
 | ⌥⌘T | Toggle task checkbox on the current list line |
 | ⌃⌘↑ / ⌃⌘↓ | Move current block (paragraph) up / down |
 | ⌥⌘↑ / ⌥⌘↓ | Expand / shrink semantic selection |
@@ -108,6 +111,8 @@ config.bind(.listContinuation, key: "AutoFormatsListBullets", default: true)
 config.set(.syntaxHighlighting, enabled: true)
 textView.markdownConfiguration = config
 ```
+
+Syntax colors load from a JSON file or from code. See [Theming](#theming).
 
 Changing the custom class of an `NSTextView` in a xib / storyboard to `MarkdownTextView` is enough for the default feature set.
 
@@ -224,23 +229,42 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 | Area | Flags |
 |------|--------|
 | Typing | `characterPairing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
-| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `markdownLink`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
+| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers` |
 
 ### Typing notes
 
-- **`indentOutdent`** — enables Tab / Shift-Tab handling (insert unit, indent, outdent). Off → AppKit’s default tab behavior.
+- **`indentOutdent`** — enables Tab / Shift-Tab and ⌘] / ⌘[ (insert unit, indent, outdent). Off → AppKit’s default tab behavior, and the bracket shortcuts do nothing.
 - **`softTabs`** — when indent mode is tabs or detect-from-document, Tab inserts spaces (`style.tabWidth`) instead of a literal tab.
-- **`tabIndentsListItems`** (default on) — Tab / Shift-Tab anywhere on a list item (or its indented continuation) indents / outdents that line instead of inserting a tab. Turn off if you want literal tabs inside list text.
-- **`listContinuation`** — Return continues list markers; indented body lines under a list keep their indent on Return. Blank or whitespace-only lines do **not** inherit indent (next line starts at column 0). Empty markers (`- `, `> `, `## `) clean up when `emptyItemCleanup` / `headerContinuation` are on.
+- **`tabIndentsListItems`** (default on) — Tab / Shift-Tab and ⌘] / ⌘[ anywhere on a list item (or its indented continuation) indent or outdent that line instead of inserting a tab. Turn off if you want literal tabs inside list text.
+- **`listContinuation`** — Return continues list markers; indented body lines under a list keep their indent on Return. **⌘↩** runs that same end-of-line continuation, so a caret in the middle of `- buy milk` still adds a new `- ` item after the line. Blank or whitespace-only lines do **not** inherit indent (next line starts at column 0). Empty markers (`- `, `> `, `## `) clean up when `emptyItemCleanup` / `headerContinuation` are on.
 
-## Syntax colors
+## Theming
 
-Highlight colors live in one JSON object. Missing keys keep the built-in system colors. `bold` and `italic` follow `emphasis` when you set `emphasis` and leave them out. Unknown keys are ignored. Every heading level shares `heading`. Inline code and fenced code bodies share `code`. `fence` colors the opening and closing fence lines.
+Syntax colors are one JSON object, or a `MarkdownSyntaxHighlighter.Colors` value assigned to `textView.markdown.syntaxColors`. Font, background, body text, and line height stay on the text view. `.syntaxHighlighting` has to be on or the palette is never applied. It is off until you enable it.
 
-Hex values are fixed sRGB (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, with or without `#`). Names are dynamic system colors, so they still follow light and dark mode: `systemBlue`, `systemBrown`, `systemCyan`, `systemGray`, `systemGreen`, `systemIndigo`, `systemMint`, `systemOrange`, `systemPink`, `systemPurple`, `systemRed`, `systemTeal`, `systemYellow`, `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `textColor`, `textBackgroundColor`, `controlTextColor`, `black`, `white`.
+### Syntax theme file
+
+A theme file is a JSON object. Keys you leave out keep the built-in default. Unknown keys are ignored. When `emphasis` is present and `bold` or `italic` is left out, that role uses the emphasis color. Every heading level shares `heading`. Inline code and the body of a fenced block share `code`. `emphasis` colors the markers (`**`, `_`); `bold` and `italic` color the text inside them. `list` colors the marker, not the item text. `fence` colors the opening and closing fence lines. `comment` colors an HTML comment, markers and text, and defaults to a light gray (`tertiaryLabelColor`).
+
+| Key | What it paints | Default |
+|-----|----------------|---------|
+| `heading` | ATX heading lines (`#` through `######`) | `systemBlue` |
+| `emphasis` | Bold and italic markers | `systemPurple` |
+| `bold` | Inner bold text | follows `emphasis` |
+| `italic` | Inner italic text | follows `emphasis` |
+| `code` | Inline code and fenced code bodies | `systemPink` |
+| `link` | Inline links and reference links | `systemTeal` |
+| `quote` | Blockquote lines | `systemGray` |
+| `list` | List markers | `systemOrange` |
+| `fence` | Opening and closing fence lines | `systemBrown` |
+| `comment` | HTML comments, markers and text | `tertiaryLabelColor` |
+
+Each value is a hex color or a system color name. Hex is fixed sRGB: `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`. The leading `#` is optional. Names follow light and dark mode:
+
+`systemBlue`, `systemBrown`, `systemCyan`, `systemGray`, `systemGreen`, `systemIndigo`, `systemMint`, `systemOrange`, `systemPink`, `systemPurple`, `systemRed`, `systemTeal`, `systemYellow`, `labelColor`, `secondaryLabelColor`, `tertiaryLabelColor`, `quaternaryLabelColor`, `textColor`, `textBackgroundColor`, `controlTextColor`, `black`, `white`.
 
 ```json
 {
@@ -252,18 +276,63 @@ Hex values are fixed sRGB (`#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, with or with
   "link": "systemTeal",
   "quote": "secondaryLabelColor",
   "list": "systemOrange",
-  "fence": "#8B5E3C"
+  "fence": "#8B5E3C",
+  "comment": "tertiaryLabelColor"
 }
 ```
+
+Load a file, or the same object from `Data`:
 
 ```swift
 let url = Bundle.main.url(forResource: "syntax-theme", withExtension: "json")!
 textView.markdown.syntaxColors = try MarkdownSyntaxHighlighter.Colors(themeFile: url)
+
+// or
+textView.markdown.syntaxColors = try MarkdownSyntaxHighlighter.Colors(themeJSON: data)
 ```
 
-`Colors(themeJSON:)` reads `Data` the same way. The demo loads `Demo/syntax-theme.json`. Paper, Mono, and Modern still only change the font, background, body text, and line height.
+`MarkdownSyntaxThemeError` is `invalidJSON` (the root value is not an object), `unreadableFile` (the path could not be read), or `invalidColor(key:value:)` (a known key is not hex or a name above).
 
-Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font — this needs `isRichText = true` (plain-text views use a single document font). Set `markdownController.presentationBaseFont` when you change the editor face (see the demo themes) so the caret in an H1 cannot become the document-wide size. `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
+Assign the palette in code when you do not want a file. `bold` and `italic` are optional and default to `emphasis`:
+
+```swift
+textView.markdown.syntaxColors = MarkdownSyntaxHighlighter.Colors(
+    heading: .systemBlue,
+    emphasis: .systemPurple,
+    code: .systemPink,
+    link: .systemTeal,
+    quote: .systemGray,
+    list: .systemOrange,
+    fence: .systemBrown
+)
+```
+
+The demo ships four files in `Demo/SyntaxThemes/` and switches them from **Settings → Syntax theme**:
+
+| Settings name | File | Look |
+|---------------|------|------|
+| System | `system.json` | Adaptive system colors |
+| Ink | `ink.json` | Navy headings, burgundy code |
+| Signal | `signal.json` | Red headings, green code, blue links |
+| Hearth | `hearth.json` | Teal headings, coral markers, teal code |
+
+Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern, Hearth) still only changes the font, background, and line height. Hearth’s page is cream `#f5dfbb` with brown `#562c2c` text; pair it with the Hearth syntax theme.
+
+### Page appearance
+
+The host sets the editor face. The library reads `textView.font` for emphasis styling and uses `markdownController.presentationBaseFont` as the size that headings scale from. Set that whenever the face changes, so a caret sitting in an H1 cannot become the document-wide size.
+
+```swift
+textView.font = font
+textView.backgroundColor = background
+textView.textColor = text
+textView.insertionPointColor = text
+textView.markdown.presentationBaseFont = font
+```
+
+`Demo/DemoEditorTheme.swift` is the sample: Paper, Mono, Modern, and Hearth set the font, background, body text, and line height, then the syntax theme paints on top.
+
+Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font — this needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
 
 Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar.
 
@@ -276,6 +345,10 @@ Reimplemented from public behavior and written specs — **not** copied from GPL
 - **nvUltra / SmartText public API** — table and header newline, critic-markup wrap/accept/reject, cleanup commands
 
 Not included: live preview, Markdown processors, `nvalt://` wiki link attributes, find-bar UI, or change-tracking as document storage. Syntax colors load from JSON. Font, background, and line height stay with the host.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, pull requests (against `main`), and commit messages.
 
 ## License
 

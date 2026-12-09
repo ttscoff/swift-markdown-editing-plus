@@ -12,6 +12,18 @@ enum DemoEditorActions {
         run(.footnote)
     }
 
+    static func insertHTMLComment() {
+        guard let textView = focusedMarkdownTextView() else {
+            NSSound.beep()
+            return
+        }
+        textView.window?.makeKeyAndOrderFront(nil)
+        textView.window?.makeFirstResponder(textView)
+        if !textView.markdownController.handleCommand(#selector(MarkdownTextView.markdownInsertHTMLComment(_:))) {
+            NSSound.beep()
+        }
+    }
+
     private enum Kind { case reference, footnote }
 
     private static func run(_ kind: Kind) {

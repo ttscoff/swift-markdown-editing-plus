@@ -228,11 +228,21 @@ public enum NewlineBehavior {
         )
     }
 
-    /// TextMate `⌘↩`: move to end of paragraph, then insert a plain newline
-    /// (no list / quote / heading continuation).
-    public static func commandReturn(in context: EditingContext) -> TextEdit {
-        let insertAt = endOfParagraphContent(in: context.text, containing: context.selectedRange)
-        return TextEdit.insert("\n", at: insertAt)
+    /// `⌘↩`: same as moving to the end of the current line and pressing Return.
+    /// A list, quote, fence, or table row continues from that line. A plain line
+    /// gets a newline at the end.
+    public static func commandReturn(in context: EditingContext, options: Options = .init()) -> TextEdit {
+        let line = LineHelpers.line(in: context.text, containing: context.selectedRange.location)
+        let afterContent = line.range.location + (line.content as NSString).length
+        let atEnd = EditingContext(
+            text: context.text,
+            selectedRange: NSRange(location: afterContent, length: 0),
+            style: context.style
+        )
+        if let edit = edit(in: atEnd, options: options) {
+            return edit
+        }
+        return TextEdit.insert("\n", at: afterContent)
     }
 
     /// TextMate `⇧⌘↩`: move to beginning of paragraph, move left, then insert a
@@ -242,20 +252,6 @@ public enum NewlineBehavior {
         let para = ns.paragraphRange(for: context.selectedRange)
         let insertAt = para.location > 0 ? para.location - 1 : 0
         return TextEdit.insert("\n", at: insertAt)
-    }
-
-    /// End of paragraph content (before a trailing paragraph separator, if any).
-    private static func endOfParagraphContent(in text: String, containing range: NSRange) -> Int {
-        let ns = text as NSString
-        let para = ns.paragraphRange(for: range)
-        var end = NSMaxRange(para)
-        if end > para.location {
-            let last = ns.character(at: end - 1)
-            if last == 10 || last == 13 || last == 0x2029 {
-                end -= 1
-            }
-        }
-        return end
     }
 
     private static func isOpeningFence(in text: String, at location: Int) -> Bool {

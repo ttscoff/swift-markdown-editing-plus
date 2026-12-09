@@ -52,10 +52,9 @@ struct MarkdownEditorView: NSViewRepresentable {
         // Theme before markdown config so highlight refresh sees the face.
         DemoPreferences.shared.editorTheme.apply(to: textView, scrollView: scrollView)
         context.coordinator.appliedTheme = DemoPreferences.shared.editorTheme
-        if let url = Bundle.module.url(forResource: "syntax-theme", withExtension: "json"),
-           let colors = try? MarkdownSyntaxHighlighter.Colors(themeFile: url) {
-            textView.markdownController.syntaxColors = colors
-        }
+        let syntaxTheme = DemoPreferences.shared.syntaxTheme
+        textView.markdownController.syntaxColors = syntaxTheme.colors()
+        context.coordinator.appliedSyntaxTheme = syntaxTheme
         // Configure after the text view is in a scroll view so line numbers can install.
         textView.markdownConfiguration = config
         textView.markdownController.focusMode = DemoPreferences.shared.focusMode
@@ -81,6 +80,12 @@ struct MarkdownEditorView: NSViewRepresentable {
         }
         if textView.markdownController.typewriterMode != preferences.typewriterMode {
             textView.markdownController.typewriterMode = preferences.typewriterMode
+        }
+
+        let syntaxTheme = preferences.syntaxTheme
+        if context.coordinator.appliedSyntaxTheme != syntaxTheme {
+            textView.markdownController.syntaxColors = syntaxTheme.colors()
+            context.coordinator.appliedSyntaxTheme = syntaxTheme
         }
 
         let theme = preferences.editorTheme
@@ -110,6 +115,7 @@ struct MarkdownEditorView: NSViewRepresentable {
         var document: DemoDocument
         weak var textView: MarkdownTextView?
         var appliedTheme: DemoEditorTheme?
+        var appliedSyntaxTheme: DemoSyntaxTheme?
 
         private let wikiTitles = [
             "Getting Started",

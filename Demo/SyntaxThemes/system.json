@@ -1,0 +1,9 @@
+{
+  "heading": "systemBlue",
+  "emphasis": "systemPurple",
+  "code": "systemPink",
+  "link": "systemTeal",
+  "quote": "systemGray",
+  "list": "systemOrange",
+  "fence": "systemBrown"
+}

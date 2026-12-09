@@ -12,6 +12,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Catch F6/F7 and ⌃⌘R / ⌃⌘F before SwiftUI/menu key-equivalent handling.
         // Same entry point as the toolbar buttons.
         magicKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if Self.isCommandW(event),
+               let window = NSApp.keyWindow,
+               DemoSettingsOpener.isSettingsWindow(window) {
+                let close = { window.performClose(nil) }
+                if Thread.isMainThread {
+                    close()
+                } else {
+                    DispatchQueue.main.async(execute: close)
+                }
+                return nil
+            }
             guard NSApp.keyWindow != nil else { return event }
             guard let action = Self.magicAction(for: event) else { return event }
 
@@ -41,6 +52,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private enum MagicAction {
         case reference
         case footnote
+    }
+
+    /// ⌘W with no other modifiers. Settings is not a document window, so the
+    /// File → Close command stays disabled while it is key.
+    private static func isCommandW(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard flags.contains(.command),
+              !flags.contains(.shift),
+              !flags.contains(.option),
+              !flags.contains(.control)
+        else { return false }
+        return (event.charactersIgnoringModifiers ?? "").lowercased() == "w"
     }
 
     private static func magicAction(for event: NSEvent) -> MagicAction? {

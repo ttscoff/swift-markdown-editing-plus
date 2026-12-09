@@ -26,7 +26,7 @@ let package = Package(
             dependencies: ["MarkdownEditing"],
             path: "Demo",
             resources: [
-                .copy("syntax-theme.json")
+                .copy("SyntaxThemes")
             ]
         ),
         .testTarget(

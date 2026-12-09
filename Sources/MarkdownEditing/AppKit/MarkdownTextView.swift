@@ -364,12 +364,24 @@ open class MarkdownTextView: NSTextView {
         _ = markdownController.handleCommand(#selector(markdownInsertLink(_:)))
     }
 
+    @objc public func markdownInsertHTMLComment(_ sender: Any?) {
+        _ = markdownController.handleCommand(#selector(markdownInsertHTMLComment(_:)))
+    }
+
     @objc public func markdownIncreaseHeading(_ sender: Any?) {
         _ = markdownController.handleCommand(#selector(markdownIncreaseHeading(_:)))
     }
 
     @objc public func markdownDecreaseHeading(_ sender: Any?) {
         _ = markdownController.handleCommand(#selector(markdownDecreaseHeading(_:)))
+    }
+
+    @objc public func markdownIncreaseBlockquote(_ sender: Any?) {
+        _ = markdownController.handleCommand(#selector(markdownIncreaseBlockquote(_:)))
+    }
+
+    @objc public func markdownDecreaseBlockquote(_ sender: Any?) {
+        _ = markdownController.handleCommand(#selector(markdownDecreaseBlockquote(_:)))
     }
 
     @objc public func markdownToggleTask(_ sender: Any?) {
