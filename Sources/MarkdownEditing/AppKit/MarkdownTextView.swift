@@ -10,6 +10,22 @@ open class MarkdownTextView: NSTextView {
     /// Catches F6/F7 before SwiftUI/menu key-equivalent handling can swallow them.
     private var functionKeyMonitor: Any?
 
+    /// True only for a drag whose mouse-down had Option down and Command up.
+    /// `mouseDragged` must not read Option. Releasing Option keeps this gesture rectangular.
+    private var trackingRectangle = false
+    /// Command-click owns the gesture through mouse-up so a small movement cannot start a linear selection.
+    private var trackingCommandClick = false
+    /// Text-container coordinates of the option-drag anchor.
+    private var rectangularAnchor = NSPoint.zero
+    /// Window location of that mouse-down. The same point on mouse-up is a click, not a rectangle.
+    private var rectangularDownWindowPoint = NSPoint.zero
+    private var rectangularDragMoved = false
+    /// Tracks AppKit's insertion-point blink so extra carets hide on the off phase.
+    private var insertionPointVisible = true
+    /// Phase for the fallback blink timer used when the primary range is a selection.
+    private var extraCaretBlinkOn = true
+    private var extraCaretBlinkTimer: Timer?
+
     public var markdownConfiguration: MarkdownEditingConfiguration {
         get { markdownController.configuration }
         set { markdownController.configuration = newValue }
@@ -36,6 +52,7 @@ open class MarkdownTextView: NSTextView {
     }
 
     deinit {
+        extraCaretBlinkTimer?.invalidate()
         removeFunctionKeyMonitor()
     }
 
@@ -58,7 +75,9 @@ open class MarkdownTextView: NSTextView {
             enclosingScrollView?.contentView.documentCursor = .iBeam
             markdownController.refreshTypewriterScrolling()
             installFunctionKeyMonitor()
+            refreshMultiCursorChrome()
         } else {
+            stopExtraCaretBlinkTimer()
             removeFunctionKeyMonitor()
         }
     }
@@ -339,12 +358,92 @@ open class MarkdownTextView: NSTextView {
         if window?.firstResponder !== self {
             window?.makeFirstResponder(self)
         }
+        // Option and Command are read only here. A later drag keeps this gesture.
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let command = flags.contains(.command)
+        let option = flags.contains(.option)
+        if markdownConfiguration.isEnabled(.multipleCursors), command {
+            trackingRectangle = false
+            trackingCommandClick = true
+            rectangularDragMoved = false
+            _ = markdownController.toggleMultiCursor(at: insertionIndex(for: event))
+            return
+        }
+        if markdownConfiguration.isEnabled(.multipleCursors), option {
+            trackingCommandClick = false
+            rectangularAnchor = containerPoint(for: event)
+            rectangularDownWindowPoint = event.locationInWindow
+            rectangularDragMoved = false
+            trackingRectangle = true
+            return
+        }
+        trackingRectangle = false
+        trackingCommandClick = false
+        rectangularDragMoved = false
+        markdownController.clearMultiCursor()
         if let charIndex = characterIndexForMouseEvent(event),
            markdownController.handleMouseDown(at: charIndex) {
             return
         }
         super.mouseDown(with: event)
         markdownController.selectionChanged()
+    }
+
+    open override func mouseDragged(with event: NSEvent) {
+        if trackingRectangle {
+            rectangularDragMoved = true
+            autoscroll(with: event)
+            updateRectangularSelection(with: event)
+            return
+        }
+        if trackingCommandClick {
+            return
+        }
+        super.mouseDragged(with: event)
+    }
+
+    open override func mouseUp(with event: NSEvent) {
+        if trackingRectangle {
+            let samePoint = event.locationInWindow == rectangularDownWindowPoint
+            let placeOneCaret = !rectangularDragMoved || samePoint
+            trackingRectangle = false
+            rectangularDragMoved = false
+            if placeOneCaret {
+                markdownController.clearMultiCursor()
+                let index = insertionIndex(for: event)
+                setSelectedRange(NSRange(location: index, length: 0))
+            }
+            return
+        }
+        trackingRectangle = false
+        if trackingCommandClick {
+            trackingCommandClick = false
+            return
+        }
+        super.mouseUp(with: event)
+    }
+
+    open override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let extras = rangesExceptPrimary()
+        drawExtraSelections(extras.filter { $0.length > 0 })
+        if shouldDrawExtraCaretsInDraw {
+            drawExtraCarets(extras.filter { $0.length == 0 }, color: insertionPointColor)
+        }
+    }
+
+    open override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn: Bool) {
+        super.drawInsertionPoint(in: rect, color: color, turnedOn: turnedOn)
+        guard extraCaretBlinkTimer == nil else { return }
+        insertionPointVisible = turnedOn
+        let carets = rangesExceptPrimary().filter { $0.length == 0 }
+        if turnedOn {
+            drawExtraCarets(carets, color: color)
+        } else {
+            for caret in caretRects(for: carets) {
+                setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
+            }
+        }
     }
 
     open override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -624,5 +723,232 @@ open class MarkdownTextView: NSTextView {
 
     @objc open func toggleItalics(_ sender: Any?) {
         markdownToggleItalic(sender)
+    }
+}
+
+extension MarkdownTextView {
+    /// Extra carets blink with AppKit when the primary is a caret. A primary selection
+    /// never calls `drawInsertionPoint`, so a 0.5s timer blinks those carets instead.
+    func refreshMultiCursorChrome() {
+        let ranges = markdownController.multiCursorRanges
+        let primary = markdownController.multiCursorPrimaryIndex
+        let primaryLength = ranges.indices.contains(primary) ? ranges[primary].length : 0
+        let hasExtraCaret = ranges.enumerated().contains { index, range in
+            index != primary && range.length == 0
+        }
+        if hasExtraCaret && primaryLength > 0 {
+            updateInsertionPointStateAndRestartTimer(true)
+            if shouldDrawInsertionPoint {
+                stopExtraCaretBlinkTimer()
+            } else {
+                startExtraCaretBlinkTimer()
+            }
+        } else {
+            stopExtraCaretBlinkTimer()
+        }
+        needsDisplay = true
+    }
+
+    private func startExtraCaretBlinkTimer() {
+        guard extraCaretBlinkTimer == nil else { return }
+        extraCaretBlinkOn = true
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.toggleExtraCaretBlink()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        extraCaretBlinkTimer = timer
+    }
+
+    private func stopExtraCaretBlinkTimer() {
+        extraCaretBlinkTimer?.invalidate()
+        extraCaretBlinkTimer = nil
+        extraCaretBlinkOn = true
+        insertionPointVisible = true
+    }
+
+    private func toggleExtraCaretBlink() {
+        extraCaretBlinkOn.toggle()
+        for caret in caretRects(for: rangesExceptPrimary().filter({ $0.length == 0 })) {
+            setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
+        }
+    }
+
+    private var shouldDrawExtraCaretsInDraw: Bool {
+        if extraCaretBlinkTimer != nil {
+            return extraCaretBlinkOn
+        }
+        return insertionPointVisible && shouldDrawInsertionPoint
+    }
+
+    private var multiCursorSelectionColor: NSColor {
+        if window?.isKeyWindow == true, window?.firstResponder === self {
+            return .selectedTextBackgroundColor
+        }
+        return .unemphasizedSelectedTextBackgroundColor
+    }
+
+    private func rangesExceptPrimary() -> [NSRange] {
+        let ranges = markdownController.multiCursorRanges
+        guard !ranges.isEmpty else { return [] }
+        let primary = markdownController.multiCursorPrimaryIndex
+        return ranges.enumerated().compactMap { index, range in
+            index == primary ? nil : range
+        }
+    }
+
+    /// Fill sits on top of `super.draw`, so the selected glyphs are drawn again.
+    private func drawExtraSelections(_ ranges: [NSRange]) {
+        guard let layoutManager, let textContainer, !ranges.isEmpty else { return }
+        let origin = textContainerOrigin
+        multiCursorSelectionColor.setFill()
+        var glyphRanges: [NSRange] = []
+        for range in ranges where range.length > 0 {
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphs.length > 0, glyphs.location != NSNotFound else { continue }
+            glyphRanges.append(glyphs)
+            layoutManager.enumerateEnclosingRects(
+                forGlyphRange: glyphs,
+                withinSelectedGlyphRange: glyphs,
+                in: textContainer
+            ) { rect, _ in
+                rect.offsetBy(dx: origin.x, dy: origin.y).fill()
+            }
+        }
+        for glyphs in glyphRanges {
+            layoutManager.drawGlyphs(forGlyphRange: glyphs, at: origin)
+        }
+    }
+
+    private func drawExtraCarets(_ ranges: [NSRange], color: NSColor) {
+        let rects = caretRects(for: ranges)
+        guard !rects.isEmpty else { return }
+        color.setFill()
+        for rect in rects {
+            rect.fill()
+        }
+    }
+
+    private func caretRects(for ranges: [NSRange]) -> [NSRect] {
+        ranges.compactMap { range in
+            guard range.length == 0 else { return nil }
+            return caretRect(at: range.location)
+        }
+    }
+
+    /// x comes from `insertionMinX`. y and height come from that caret's line fragment.
+    private func caretRect(at utf16: Int) -> NSRect? {
+        guard let layoutManager, let textContainer else { return nil }
+        layoutManager.ensureLayout(for: textContainer)
+        let minX = markdownController.insertionMinX(
+            at: utf16,
+            layoutManager: layoutManager,
+            textContainer: textContainer,
+            text: string
+        )
+        let fragment = caretLineFragment(at: utf16, layoutManager: layoutManager)
+        guard fragment.height > 0 else { return nil }
+        let origin = textContainerOrigin
+        return NSRect(
+            x: minX + origin.x,
+            y: fragment.minY + origin.y,
+            width: 1,
+            height: fragment.height
+        )
+    }
+
+    private func caretLineFragment(at utf16: Int, layoutManager: NSLayoutManager) -> NSRect {
+        let length = (string as NSString).length
+        let index = min(max(0, utf16), length)
+        if length == 0 || layoutManager.numberOfGlyphs == 0 {
+            return layoutManager.extraLineFragmentRect
+        }
+        if index >= length, layoutManager.extraLineFragmentUsedRect.height > 0 {
+            return layoutManager.extraLineFragmentRect
+        }
+        let probe = min(index, max(0, length - 1))
+        let glyph = layoutManager.glyphIndexForCharacter(at: probe)
+        guard layoutManager.isValidGlyphIndex(glyph) else { return .zero }
+        return layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+    }
+
+    private func updateRectangularSelection(with event: NSEvent) {
+        let point = containerPoint(for: event)
+        let box = NSRect(
+            x: min(rectangularAnchor.x, point.x),
+            y: min(rectangularAnchor.y, point.y),
+            width: abs(point.x - rectangularAnchor.x),
+            height: abs(point.y - rectangularAnchor.y)
+        )
+        let fragments = lineFragments(overlappingVertically: box)
+        let ranges = MultiCursorEngine.rangesInBox(box, fragments: fragments) { x, fragment in
+            self.insertionIndex(atContainerPoint: NSPoint(x: x, y: fragment.usedRect.midY))
+        }
+        markdownController.setRectangularRanges(
+            ranges,
+            primaryIndex: primaryFragmentIndex(in: fragments, pointerY: point.y)
+        )
+    }
+
+    /// Same vertical test as `rangesInBox`, so the primary index lines up with the returned ranges.
+    private func lineFragments(overlappingVertically box: NSRect) -> [MultiCursorFragment] {
+        guard let layoutManager, let textContainer else { return [] }
+        layoutManager.ensureLayout(for: textContainer)
+        let glyphs = layoutManager.glyphRange(for: textContainer)
+        var collected: [MultiCursorFragment] = []
+        layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { _, usedRect, _, lineGlyphs, stop in
+            if usedRect.minY > box.maxY {
+                stop.pointee = true
+                return
+            }
+            if usedRect.maxY < box.minY { return }
+            let charRange = layoutManager.characterRange(forGlyphRange: lineGlyphs, actualGlyphRange: nil)
+            let pieces = MultiCursorEngine.withoutLineBreak(charRange, in: self.string)
+            let content = pieces.first ?? NSRange(location: charRange.location, length: 0)
+            collected.append(MultiCursorFragment(usedRect: usedRect, contentRange: content))
+        }
+        return collected
+    }
+
+    private func primaryFragmentIndex(in fragments: [MultiCursorFragment], pointerY: CGFloat) -> Int {
+        guard !fragments.isEmpty else { return 0 }
+        for (index, fragment) in fragments.enumerated() {
+            let used = fragment.usedRect
+            if pointerY >= used.minY && pointerY < used.maxY {
+                return index
+            }
+        }
+        return fragments.count - 1
+    }
+
+    private func insertionIndex(for event: NSEvent) -> Int {
+        insertionIndex(atContainerPoint: containerPoint(for: event))
+    }
+
+    private func containerPoint(for event: NSEvent) -> NSPoint {
+        var point = convert(event.locationInWindow, from: nil)
+        point.x -= textContainerOrigin.x
+        point.y -= textContainerOrigin.y
+        return point
+    }
+
+    /// May equal the string length. Callers must not clamp the result to `length - 1`.
+    private func insertionIndex(atContainerPoint point: NSPoint) -> Int {
+        let ns = string as NSString
+        let length = ns.length
+        guard let layoutManager, let textContainer else { return length }
+        layoutManager.ensureLayout(for: textContainer)
+        var fraction: CGFloat = 0
+        let raw = layoutManager.characterIndex(
+            for: point,
+            in: textContainer,
+            fractionOfDistanceBetweenInsertionPoints: &fraction
+        )
+        if raw == NSNotFound { return length }
+        if fraction >= 0.5, raw >= 0, raw < length {
+            return NSMaxRange(ns.rangeOfComposedCharacterSequence(at: raw))
+        }
+        if raw < 0 { return 0 }
+        if raw > length { return length }
+        return raw
     }
 }

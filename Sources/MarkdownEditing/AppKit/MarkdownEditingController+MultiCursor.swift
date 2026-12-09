@@ -52,6 +52,7 @@ extension MarkdownEditingController {
         endMultiCursorBurst()
         multiCursor = []
         multiCursorPrimary = 0
+        refreshMultiCursorChrome()
     }
 
     @discardableResult
@@ -291,8 +292,12 @@ extension MarkdownEditingController {
 
     public func clearMultiCursor() {
         endMultiCursorBurst()
+        let hadSession = multiCursor.count >= 2
         multiCursor = []
         multiCursorPrimary = 0
+        if hadSession {
+            refreshMultiCursorChrome()
+        }
     }
 
     /// Drops the session when a host sets a selection other than the primary caret.
@@ -305,6 +310,7 @@ extension MarkdownEditingController {
         endMultiCursorBurst()
         multiCursor = []
         multiCursorPrimary = 0
+        refreshMultiCursorChrome()
     }
 
     // MARK: - Apply and undo
@@ -491,11 +497,18 @@ extension MarkdownEditingController {
         multiCursor = cursors
         guard let textView, !cursors.isEmpty else {
             multiCursorPrimary = 0
+            refreshMultiCursorChrome()
             return
         }
         let primary = min(max(0, primaryIndex), cursors.count - 1)
         multiCursorPrimary = primary
         textView.setSelectedRange(clamped(cursors[primary].range, to: textView.string))
+        refreshMultiCursorChrome()
+    }
+
+    /// Shows extra carets and restarts blinking after the stored ranges change.
+    private func refreshMultiCursorChrome() {
+        (textView as? MarkdownTextView)?.refreshMultiCursorChrome()
     }
 
     /// Fewer than two carets ends the session and selects the survivor.
@@ -734,7 +747,7 @@ extension MarkdownEditingController {
 
     /// Horizontal position of the caret. `NSLayoutManager.insertionPointRect(forGlyphAt:in:)`
     /// is not in this SDK; the insertion-point list is the same minX in container coordinates.
-    private func insertionMinX(
+    func insertionMinX(
         at utf16: Int,
         layoutManager: NSLayoutManager,
         textContainer: NSTextContainer,
