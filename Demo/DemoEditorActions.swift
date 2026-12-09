@@ -31,7 +31,9 @@ enum DemoEditorActions {
         }
         textView.window?.makeKeyAndOrderFront(nil)
         textView.window?.makeFirstResponder(textView)
-        textView.markdownSplitSelectionIntoLines(nil)
+        if !textView.markdownController.splitSelectionIntoLines() {
+            NSSound.beep()
+        }
     }
 
     private enum Kind { case reference, footnote }
