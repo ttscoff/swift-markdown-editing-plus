@@ -4,7 +4,13 @@ import AppKit
 @MainActor
 public final class MarkdownEditingController: NSObject {
     public var configuration: MarkdownEditingConfiguration {
-        didSet { scheduleHighlight() }
+        didSet {
+            if oldValue !== configuration {
+                oldValue.setCaretDisplayHandler(nil)
+            }
+            connectCaretDisplay()
+            scheduleHighlight()
+        }
     }
 
     public weak var delegate: MarkdownEditingDelegate?
@@ -117,6 +123,22 @@ public final class MarkdownEditingController: NSObject {
         scheduleHighlight()
         installTypewriterFrameObserverIfNeeded()
         applyTypewriterScrolling()
+        connectCaretDisplay()
+    }
+
+    private func connectCaretDisplay() {
+        configuration.setCaretDisplayHandler { [weak self] in
+            // A style change on the main thread redraws before setCaretStyle returns.
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    (self?.textView as? MarkdownTextView)?.refreshCaretChrome()
+                }
+            } else {
+                Task { @MainActor in
+                    (self?.textView as? MarkdownTextView)?.refreshCaretChrome()
+                }
+            }
+        }
     }
 
     // MARK: - Context

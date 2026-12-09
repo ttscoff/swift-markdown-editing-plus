@@ -25,6 +25,11 @@ open class MarkdownTextView: NSTextView {
     /// Phase for the fallback blink timer used when the primary range is a selection.
     private var extraCaretBlinkOn = true
     private var extraCaretBlinkTimer: Timer?
+    private var caretPulseTimer: Timer?
+    private var caretPulseStart: TimeInterval?
+    private var caretMotionObserver: NSObjectProtocol?
+    /// Test hook. Production drawing also sets `needsDisplay`.
+    var caretRedrawHandler: (() -> Void)?
 
     public var markdownConfiguration: MarkdownEditingConfiguration {
         get { markdownController.configuration }
@@ -53,6 +58,10 @@ open class MarkdownTextView: NSTextView {
 
     deinit {
         extraCaretBlinkTimer?.invalidate()
+        caretPulseTimer?.invalidate()
+        if let caretMotionObserver {
+            NotificationCenter.default.removeObserver(caretMotionObserver)
+        }
         removeFunctionKeyMonitor()
     }
 
@@ -75,9 +84,17 @@ open class MarkdownTextView: NSTextView {
             enclosingScrollView?.contentView.documentCursor = .iBeam
             markdownController.refreshTypewriterScrolling()
             installFunctionKeyMonitor()
+            installCaretMotionObserver()
             refreshMultiCursorChrome()
         } else {
             stopExtraCaretBlinkTimer()
+            caretPulseTimer?.invalidate()
+            caretPulseTimer = nil
+            caretPulseStart = nil
+            if let caretMotionObserver {
+                NotificationCenter.default.removeObserver(caretMotionObserver)
+                self.caretMotionObserver = nil
+            }
             removeFunctionKeyMonitor()
         }
     }
@@ -431,19 +448,24 @@ open class MarkdownTextView: NSTextView {
         super.draw(dirtyRect)
         let extras = rangesExceptPrimary()
         drawExtraSelections(extras.filter { $0.length > 0 })
-        if shouldDrawExtraCaretsInDraw {
-            drawExtraCarets(extras.filter { $0.length == 0 }, color: insertionPointColor)
+        let style = markdownConfiguration.resolvedCaretStyle()
+        if style.isSystemDefault {
+            if shouldDrawExtraCaretsInDraw {
+                drawExtraCarets(extras.filter { $0.length == 0 }, color: insertionPointColor)
+            }
+        } else {
+            drawCustomCarets(style)
         }
     }
 
     open override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn: Bool) {
-        super.drawInsertionPoint(in: rect, color: color, turnedOn: turnedOn)
+        let style = markdownConfiguration.resolvedCaretStyle()
+        if style.isSystemDefault {
+            super.drawInsertionPoint(in: rect, color: color, turnedOn: turnedOn)
+        }
         guard extraCaretBlinkTimer == nil else { return }
         insertionPointVisible = turnedOn
-        let carets = rangesExceptPrimary().filter { $0.length == 0 }
-        for caret in caretRects(for: carets) {
-            setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
-        }
+        invalidateCaretRects()
     }
 
     open override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
@@ -751,6 +773,187 @@ extension MarkdownTextView {
             stopExtraCaretBlinkTimer()
         }
         needsDisplay = true
+        refreshCaretChrome()
+    }
+
+    func refreshCaretChrome() {
+        updateCaretPulseTimer()
+        let style = markdownConfiguration.resolvedCaretStyle()
+        if !style.isSystemDefault && style.motion != .blink {
+            stopExtraCaretBlinkTimer()
+        }
+        caretRedrawHandler?()
+        needsDisplay = true
+    }
+
+    func caretLayout(at utf16: Int) -> CaretLayout? {
+        guard let layoutManager, let textContainer else { return nil }
+        return caretLayout(at: utf16, layoutManager: layoutManager, textContainer: textContainer)
+    }
+
+    private func installCaretMotionObserver() {
+        guard caretMotionObserver == nil else { return }
+        caretMotionObserver = NotificationCenter.default.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: NSWorkspace.shared,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshCaretChrome()
+        }
+    }
+
+    private func updateCaretPulseTimer() {
+        let style = markdownConfiguration.resolvedCaretStyle()
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let pulses = !style.isSystemDefault && style.motion == .pulse && !reduce
+        if pulses {
+            guard caretPulseTimer == nil else { return }
+            caretPulseStart = CACurrentMediaTime()
+            let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+                self?.invalidateCaretRects()
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            caretPulseTimer = timer
+        } else {
+            caretPulseTimer?.invalidate()
+            caretPulseTimer = nil
+            caretPulseStart = nil
+        }
+    }
+
+    private func drawCustomCarets(_ style: CaretStyle) {
+        guard let layoutManager, let textContainer else { return }
+        let focused = window?.isKeyWindow == true && window?.firstResponder === self
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let blinkOn = extraCaretBlinkTimer == nil ? insertionPointVisible : extraCaretBlinkOn
+        let time = CACurrentMediaTime() - (caretPulseStart ?? CACurrentMediaTime())
+        let insertion = CaretColor(insertionPointColor)
+        let origin = textContainerOrigin
+        for index in caretIndexes() {
+            guard let layout = caretLayout(at: index, layoutManager: layoutManager, textContainer: textContainer) else {
+                continue
+            }
+            let paint = CaretPainter.caretPaint(
+                style: style,
+                layout: layout,
+                insertionPointColor: insertion,
+                focused: focused,
+                blinkOn: blinkOn,
+                reduceMotion: reduce,
+                time: time
+            )
+            guard case let .fill(rect, color, opacity) = paint else { continue }
+            color.nsColor.withAlphaComponent(max(0, min(1, color.alpha * opacity))).setFill()
+            rect.offsetBy(dx: origin.x, dy: origin.y).fill()
+        }
+    }
+
+    private func caretIndexes() -> [Int] {
+        var indexes: [Int] = []
+        let selected = selectedRange()
+        if selected.length == 0 {
+            indexes.append(selected.location)
+        }
+        indexes.append(contentsOf: rangesExceptPrimary().compactMap { range in
+            range.length == 0 ? range.location : nil
+        })
+        return indexes
+    }
+
+    private func invalidateCaretRects() {
+        guard let layoutManager, let textContainer else { return }
+        for index in caretIndexes() {
+            guard let layout = caretLayout(at: index, layoutManager: layoutManager, textContainer: textContainer) else {
+                continue
+            }
+            let next = layout.nextInsertionX ?? (layout.insertionX + max(layout.spaceWidth, 1))
+            let span = max(abs(next - layout.insertionX), 1)
+            let rect = CGRect(
+                x: min(layout.insertionX, next) + textContainerOrigin.x,
+                y: layout.fragment.minY + textContainerOrigin.y,
+                width: span,
+                height: layout.fragment.height
+            )
+            setNeedsDisplay(rect.insetBy(dx: -2, dy: -2))
+        }
+    }
+
+    private func caretLayout(
+        at utf16: Int,
+        layoutManager: NSLayoutManager,
+        textContainer: NSTextContainer
+    ) -> CaretLayout? {
+        layoutManager.ensureLayout(for: textContainer)
+        let fragment = caretLineFragment(at: utf16, layoutManager: layoutManager)
+        guard fragment.height > 0 else { return nil }
+        let insertionX = markdownController.insertionMinX(
+            at: utf16,
+            layoutManager: layoutManager,
+            textContainer: textContainer,
+            text: string
+        )
+        return CaretLayout(
+            insertionX: insertionX,
+            fragment: fragment,
+            baseline: caretBaseline(at: utf16, fragment: fragment, layoutManager: layoutManager),
+            nextInsertionX: nextInsertionX(
+                after: utf16,
+                fragment: fragment,
+                layoutManager: layoutManager,
+                textContainer: textContainer
+            ),
+            spaceWidth: caretSpaceWidth()
+        )
+    }
+
+    private func caretBaseline(
+        at utf16: Int,
+        fragment: NSRect,
+        layoutManager: NSLayoutManager
+    ) -> CGFloat {
+        let font = caretFont()
+        let length = (string as NSString).length
+        guard length > 0, layoutManager.numberOfGlyphs > 0, !isLineBreak(at: utf16) else {
+            return fragment.maxY + font.descender
+        }
+        let probe = min(max(0, utf16), length - 1)
+        let glyph = layoutManager.glyphIndexForCharacter(at: probe)
+        guard layoutManager.isValidGlyphIndex(glyph) else { return fragment.maxY + font.descender }
+        return fragment.minY + layoutManager.location(forGlyphAt: glyph).y
+    }
+
+    private func nextInsertionX(
+        after utf16: Int,
+        fragment: NSRect,
+        layoutManager: NSLayoutManager,
+        textContainer: NSTextContainer
+    ) -> CGFloat? {
+        let length = (string as NSString).length
+        guard utf16 < length, !isLineBreak(at: utf16) else { return nil }
+        let next = utf16 + 1
+        let nextFragment = caretLineFragment(at: min(next, length), layoutManager: layoutManager)
+        guard abs(nextFragment.minY - fragment.minY) < 0.5 else { return nil }
+        return markdownController.insertionMinX(
+            at: next,
+            layoutManager: layoutManager,
+            textContainer: textContainer,
+            text: string
+        )
+    }
+
+    private func isLineBreak(at utf16: Int) -> Bool {
+        let ns = string as NSString
+        guard utf16 >= 0, utf16 < ns.length else { return false }
+        let value = ns.character(at: utf16)
+        return value == 10 || value == 13
+    }
+
+    private func caretSpaceWidth() -> CGFloat {
+        (NSString(string: " ")).size(withAttributes: [.font: caretFont()]).width
+    }
+
+    private func caretFont() -> NSFont {
+        (typingAttributes[.font] as? NSFont) ?? font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
     }
 
     private func startExtraCaretBlinkTimer() {
