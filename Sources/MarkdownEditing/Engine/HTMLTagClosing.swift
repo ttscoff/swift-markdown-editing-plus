@@ -101,6 +101,10 @@ public enum HTMLTagClosing {
                 if i == limit, closedCodeSpanEnd(at: i, ns: ns) != nil {
                     result.suppressed = true
                 }
+                // The `<` that starts `<!--` belongs to the comment.
+                if i == limit, match("<!--", at: i, ns: ns) {
+                    result.suppressed = true
+                }
                 break
             }
 
@@ -195,7 +199,11 @@ public enum HTMLTagClosing {
         if first == "!" || first == "?" {
             var quote: Character?
             while j < limit {
-                guard let c = ns.character(atUTF16Offset: j) else { break }
+                guard let c = ns.character(atUTF16Offset: j) else {
+                    // A nil scalar is one UTF-16 unit of a non-BMP character, not the end of the tag.
+                    j += 1
+                    continue
+                }
                 if let q = quote {
                     if c == q { quote = nil }
                     j += 1
@@ -231,7 +239,11 @@ public enum HTMLTagClosing {
 
         var quote: Character?
         while j < limit {
-            guard let c = ns.character(atUTF16Offset: j) else { break }
+            guard let c = ns.character(atUTF16Offset: j) else {
+                // A nil scalar is one UTF-16 unit of a non-BMP character, not the end of the tag.
+                j += 1
+                continue
+            }
             if let q = quote {
                 if c == q { quote = nil }
                 j += 1

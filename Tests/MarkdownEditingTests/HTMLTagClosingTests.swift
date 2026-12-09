@@ -90,6 +90,14 @@ final class HTMLTagClosingTests: XCTestCase {
     func testComments() {
         XCTAssertNil(open("<!-- <div> -->|"))
         XCTAssertNil(open("<!-- <div>|"))
+        XCTAssertNil(open("<section>|<!-- comment -->"))
+    }
+
+    func testEmojiInsideQuotesDoesNotHideTheRest() {
+        XCTAssertEqual(open("<div title=\"\u{1F600}\">|"), "div")
+        XCTAssertEqual(open("<div><img alt=\"\u{1F44B}\"><span>|"), "span")
+        XCTAssertEqual(open("<div><!DOCTYPE \"\u{1F600}\"><span>|"), "span")
+        XCTAssertEqual(open("<div><?xml \"\u{1F600}\"><span>|"), "span")
     }
 
     func testOrdinaryMarkdownLines() {
