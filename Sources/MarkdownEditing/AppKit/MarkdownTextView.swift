@@ -464,8 +464,16 @@ open class MarkdownTextView: NSTextView {
             super.drawInsertionPoint(in: rect, color: color, turnedOn: turnedOn)
         }
         guard extraCaretBlinkTimer == nil else { return }
+        let phaseChanged = insertionPointVisible != turnedOn
         insertionPointVisible = turnedOn
-        invalidateCaretRects()
+        guard phaseChanged else { return }
+        if style.isSystemDefault {
+            for caret in caretRects(for: rangesExceptPrimary().filter({ $0.length == 0 })) {
+                setNeedsDisplay(caret.insetBy(dx: -1, dy: -1))
+            }
+        } else {
+            invalidateCaretRects()
+        }
     }
 
     open override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {

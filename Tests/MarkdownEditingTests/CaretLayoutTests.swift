@@ -28,12 +28,16 @@ final class CaretLayoutTests: XCTestCase {
         XCTAssertGreaterThan(layout?.nextInsertionX ?? 0, layout?.insertionX ?? 0)
     }
 
-    func testSetCaretStyleRedrawsThroughTheController() {
+    func testSetCaretStyleRedrawsThroughTheController() async {
         let harness = MultiCursorHarness("ab")
         var redraws = 0
         harness.textView.caretRedrawHandler = { redraws += 1 }
         harness.controller.configuration.setCaretStyle(CaretStyle(shape: .block, motion: .steady))
         XCTAssertEqual(harness.controller.configuration.resolvedCaretStyle().shape, .block)
+        for _ in 0..<8 {
+            if redraws > 0 { break }
+            await Task.yield()
+        }
         XCTAssertGreaterThan(redraws, 0)
     }
 }

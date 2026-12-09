@@ -128,15 +128,8 @@ public final class MarkdownEditingController: NSObject {
 
     private func connectCaretDisplay() {
         configuration.setCaretDisplayHandler { [weak self] in
-            // A style change on the main thread redraws before setCaretStyle returns.
-            if Thread.isMainThread {
-                MainActor.assumeIsolated {
-                    (self?.textView as? MarkdownTextView)?.refreshCaretChrome()
-                }
-            } else {
-                Task { @MainActor in
-                    (self?.textView as? MarkdownTextView)?.refreshCaretChrome()
-                }
+            Task { @MainActor in
+                (self?.textView as? MarkdownTextView)?.refreshCaretChrome()
             }
         }
     }
