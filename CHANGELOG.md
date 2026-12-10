@@ -13,17 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Image drop** inserts `![name](path)` for a dropped image, relative to the saved document
 - **Shift-Command-K** inserts an image link, the same as Command-K with a leading `!`
 - **Syntax theme JSON** sets heading, emphasis, bold, italic, code, link, quote, list, and fence colors in one file
-- Demo **Syntax theme** picker switches System, Ink, Signal, and Hearth color files
-- Demo **Hearth** editor theme uses a cream page and brown text to match the Hearth syntax colors
+- Demo **Syntax theme** picker switches System, Paper, Ink, and Signal color files
 - **Blockquote level** shortcuts add or remove one quote marker with Shift-Command-> and Shift-Command-<
 - **⌘] / ⌘[** indent and outdent the current line or selection
 
 ### Changed
 
+- **Syntax highlighting** draws inline code, fenced code, and fence lines in a monospaced font
+- Demo **Hearth** editor theme and syntax theme are removed
 - **⌘↩** continues a list, quote, fence, or table row from the end of the current line
 
 ### Fixed
 
+- **Completion** inserts the closing `]` again when a suggestion is chosen, and `]: ` for a footnote definition at the start of a line
+- Demo **Paper** theme is a light page in New York at 17 points, with gray headings, a centered measure, and paragraph focus
 - Demo **Settings** gear button opens the settings window
 - **⌘W** closes the Settings window when it is the focused window
 - **Emoji** no longer stops pairing, wiki titles, selection, or paste

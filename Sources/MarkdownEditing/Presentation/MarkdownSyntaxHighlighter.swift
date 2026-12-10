@@ -180,10 +180,10 @@ public enum MarkdownSyntaxSpans {
 /// Applies Markdown syntax colors and light emphasis styling.
 ///
 /// Colors / faux-bold / italic use layout-manager temporary attributes. Heading
-/// **sizes** need real fonts (temporary `.font` does not affect layout). Those
-/// size runs are written into text storage with undo disabled, always re-based
-/// from `presentationBaseFont` so a plain-text NSTextView does not adopt H1 as
-/// the document face when the caret sits in a heading.
+/// sizes and monospaced code need real fonts (temporary `.font` does not affect
+/// layout). Those runs are written into text storage with undo disabled, always
+/// re-based from `presentationBaseFont` so a plain-text NSTextView does not adopt
+/// an H1 or a code face as the document font when the caret sits there.
 @MainActor
 public final class MarkdownSyntaxHighlighter {
     public struct Colors: Sendable, Equatable {
@@ -293,14 +293,14 @@ public final class MarkdownSyntaxHighlighter {
             }
         }
 
-        if scaleHeadingFonts {
+        if scaleHeadingFonts || spans.contains(where: Self.usesCodeFont) {
             // Plain-text NSTextViews use one document font and ignore size runs.
             if !textView.isRichText {
                 textView.isRichText = true
                 textView.importsGraphics = false
                 textView.usesFontPanel = false
             }
-            applyHeadingSizes(in: textView, fullRange: full, base: base, spans: spans)
+            applyPresentationFonts(in: textView, fullRange: full, base: base, spans: spans)
         }
     }
 
@@ -342,7 +342,7 @@ public final class MarkdownSyntaxHighlighter {
         textView.font = plain
     }
 
-    private func applyHeadingSizes(
+    private func applyPresentationFonts(
         in textView: NSTextView,
         fullRange: NSRange,
         base: NSFont,
@@ -352,11 +352,18 @@ public final class MarkdownSyntaxHighlighter {
         let undo = textView.undoManager
         undo?.disableUndoRegistration()
         storage.beginEditing()
-        for span in spans {
-            guard case .heading(let level) = span.kind else { continue }
-            let size = base.pointSize * Self.headingScale(level)
-            let sized = NSFontManager.shared.convert(base, toSize: size)
-            storage.addAttribute(.font, value: sized, range: span.range)
+        if scaleHeadingFonts {
+            for span in spans {
+                guard case .heading(let level) = span.kind else { continue }
+                let size = base.pointSize * Self.headingScale(level)
+                let sized = NSFontManager.shared.convert(base, toSize: size)
+                storage.addAttribute(.font, value: sized, range: span.range)
+            }
+        }
+        for span in spans where Self.usesCodeFont(span) {
+            let size = (storage.attribute(.font, at: span.range.location, effectiveRange: nil) as? NSFont)?.pointSize
+                ?? base.pointSize
+            storage.addAttribute(.font, value: Self.codeFont(matching: base, size: size), range: span.range)
         }
         storage.endEditing()
         undo?.enableUndoRegistration()
@@ -372,6 +379,24 @@ public final class MarkdownSyntaxHighlighter {
         var typing = textView.typingAttributes
         typing[.font] = base
         textView.typingAttributes = typing
+    }
+
+    /// Inline code, fenced bodies, and the fence lines themselves.
+    private static func usesCodeFont(_ span: MarkdownSyntaxSpans.Span) -> Bool {
+        switch span.kind {
+        case .code, .fence:
+            return true
+        case .heading, .quote, .list, .emphasis, .bold, .italic, .link, .comment:
+            return false
+        }
+    }
+
+    /// Monospaced face at `size`. A base that is already monospaced keeps its family.
+    private static func codeFont(matching base: NSFont, size: CGFloat) -> NSFont {
+        if base.fontDescriptor.symbolicTraits.contains(.monoSpace) {
+            return NSFontManager.shared.convert(base, toSize: size)
+        }
+        return NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
     /// Relative sizes for ATX levels 1…6.

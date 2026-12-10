@@ -17,7 +17,7 @@ A small macOS app with open/save and every feature enabled:
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper serif, Mono, Modern/Avenir, Hearth) plus **syntax themes** (System, Ink, Signal, Hearth) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper, Mono, Modern/Avenir) plus **syntax themes** (System, Paper, Ink, Signal) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
@@ -377,11 +377,11 @@ A theme file is a JSON object. Keys you leave out keep the built-in default. Unk
 | `emphasis` | Bold and italic markers | `systemPurple` |
 | `bold` | Inner bold text | follows `emphasis` |
 | `italic` | Inner italic text | follows `emphasis` |
-| `code` | Inline code and fenced code bodies | `systemPink` |
+| `code` | Inline code and fenced code bodies, in a monospaced font | `systemPink` |
 | `link` | Inline links and reference links | `systemTeal` |
 | `quote` | Blockquote lines | `systemGray` |
 | `list` | List markers | `systemOrange` |
-| `fence` | Opening and closing fence lines | `systemBrown` |
+| `fence` | Opening and closing fence lines, in a monospaced font | `systemBrown` |
 | `comment` | HTML comments, markers and text | `tertiaryLabelColor` |
 
 Each value is a hex color or a system color name. Hex is fixed sRGB: `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`. The leading `#` is optional. Names follow light and dark mode:
@@ -434,11 +434,11 @@ The demo ships four files in `Demo/SyntaxThemes/` and switches them from **Setti
 | Settings name | File | Look |
 |---------------|------|------|
 | System | `system.json` | Adaptive system colors |
+| Paper | `paper.json` | Gray headings, ink-colored emphasis, terracotta links |
 | Ink | `ink.json` | Navy headings, burgundy code |
 | Signal | `signal.json` | Red headings, green code, blue links |
-| Hearth | `hearth.json` | Teal headings, coral markers, teal code |
 
-Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern, Hearth) still only changes the font, background, and line height. Hearth’s page is cream `#f5dfbb` with brown `#562c2c` text; pair it with the Hearth syntax theme.
+Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern) sets the font, background, body text, and line height, then the syntax theme paints on top. Choosing **Paper** also selects the Paper syntax theme and turns on paragraph focus. Its page is light gray `#f7f7f7`, the face is the system serif at 17 points, headings are gray, and the line measure stays near 680 points.
 
 ### Page appearance
 
@@ -452,11 +452,11 @@ textView.insertionPointColor = text
 textView.markdown.presentationBaseFont = font
 ```
 
-`Demo/DemoEditorTheme.swift` is the sample: Paper, Mono, Modern, and Hearth set the font, background, body text, and line height, then the syntax theme paints on top.
+`Demo/DemoEditorTheme.swift` is the sample: Paper, Mono, and Modern set the font, background, body text, and line height, then the syntax theme paints on top. Paper also sets a dim color for focus, a soft selection, and a centered measure.
 
-Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font — this needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
+Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font, and inline code, fenced code, and the fence lines use a monospaced face at that same size. A theme that is already monospaced keeps its family. This needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
 
-Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar.
+Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar. `focusDimColor` is the gray used for everything outside the focused sentence or paragraph.
 
 ## Behavior sources
 

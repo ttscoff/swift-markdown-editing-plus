@@ -4,27 +4,27 @@ import MarkdownEditing
 /// Demo syntax palettes loaded from `Demo/SyntaxThemes/*.json`.
 enum DemoSyntaxTheme: String, CaseIterable, Identifiable {
     case system
+    case paper
     case ink
     case signal
-    case hearth
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .system: return "System"
+        case .paper: return "Paper"
         case .ink: return "Ink"
         case .signal: return "Signal"
-        case .hearth: return "Hearth"
         }
     }
 
     var detail: String {
         switch self {
         case .system: return "Adaptive system colors (system.json)"
+        case .paper: return "Gray headings, ink-colored emphasis, terracotta links (paper.json). Pair with the Paper editor theme."
         case .ink: return "Navy headings and burgundy code (ink.json)"
         case .signal: return "Red headings, green code, blue links (signal.json)"
-        case .hearth: return "Teal headings, coral markers, teal code (hearth.json). Pair with the Hearth editor theme."
         }
     }
 

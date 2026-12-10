@@ -81,16 +81,14 @@ final class SyntaxThemeTests: XCTestCase {
         let system = try load("system")
         let ink = try load("ink")
         let signal = try load("signal")
-        let hearth = try load("hearth")
+        let paper = try load("paper")
         XCTAssertEqual(system.heading, .systemBlue)
         XCTAssertEqual(system.code, .systemPink)
         assertSame(ink.heading, NSColor(srgbRed: 0x1E / 255, green: 0x3A / 255, blue: 0x5F / 255, alpha: 1))
         assertSame(signal.heading, NSColor(srgbRed: 0xB9 / 255, green: 0x1C / 255, blue: 0x1C / 255, alpha: 1))
         assertSame(signal.code, NSColor(srgbRed: 0x15 / 255, green: 0x80 / 255, blue: 0x3D / 255, alpha: 1))
-        assertSame(hearth.heading, NSColor(srgbRed: 0x12 / 255, green: 0x74 / 255, blue: 0x75 / 255, alpha: 1))
-        assertSame(hearth.emphasis, NSColor(srgbRed: 0xF2 / 255, green: 0x54 / 255, blue: 0x2D / 255, alpha: 1))
-        assertSame(hearth.code, NSColor(srgbRed: 0x0E / 255, green: 0x95 / 255, blue: 0x94 / 255, alpha: 1))
-        assertSame(hearth.bold, NSColor(srgbRed: 0x56 / 255, green: 0x2C / 255, blue: 0x2C / 255, alpha: 1))
+        assertSame(paper.heading, NSColor(srgbRed: 0xB0 / 255, green: 0xB0 / 255, blue: 0xB2 / 255, alpha: 1))
+        assertSame(paper.link, NSColor(srgbRed: 0xC9 / 255, green: 0x7B / 255, blue: 0x74 / 255, alpha: 1))
     }
 
     func testThemeFileRoundTrip() throws {
@@ -129,6 +127,38 @@ final class SyntaxThemeTests: XCTestCase {
             effectiveRange: nil
         ) as? NSColor
         XCTAssertEqual(painted, red)
+    }
+
+    @MainActor
+    func testBacktickSpansUseAMonospacedFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let prose = NSFont.systemFont(ofSize: 16)
+        textView.font = prose
+        textView.string = "Say `code` please\n\n```\nbody\n```\n"
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.presentationBaseFont = prose
+        let config = MarkdownEditingConfiguration()
+        config.set(.syntaxHighlighting, enabled: true)
+        controller.configuration = config
+
+        let storage = textView.textStorage
+        let ns = textView.string as NSString
+        let inline = ns.range(of: "`code`")
+        let body = ns.range(of: "body")
+        let fence = ns.range(of: "```")
+        XCTAssertTrue(isMonospaced(storage?.attribute(.font, at: inline.location, effectiveRange: nil)))
+        XCTAssertTrue(isMonospaced(storage?.attribute(.font, at: inline.location + 1, effectiveRange: nil)))
+        XCTAssertTrue(isMonospaced(storage?.attribute(.font, at: body.location, effectiveRange: nil)))
+        XCTAssertTrue(isMonospaced(storage?.attribute(.font, at: fence.location, effectiveRange: nil)))
+        XCTAssertFalse(isMonospaced(storage?.attribute(.font, at: 0, effectiveRange: nil)))
+        XCTAssertEqual((textView.typingAttributes[.font] as? NSFont)?.pointSize, prose.pointSize)
+        XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
+    }
+
+    private func isMonospaced(_ value: Any?) -> Bool {
+        guard let font = value as? NSFont else { return false }
+        return font.fontDescriptor.symbolicTraits.contains(.monoSpace)
     }
 
     private func assertSame(

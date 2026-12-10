@@ -8,7 +8,6 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
     case paper
     case mono
     case modern
-    case hearth
 
     var id: String { rawValue }
 
@@ -17,16 +16,14 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
         case .paper: return "Paper"
         case .mono: return "Mono"
         case .modern: return "Modern"
-        case .hearth: return "Hearth"
         }
     }
 
     var detail: String {
         switch self {
-        case .paper: return "Warm paper, New York / Georgia, 1.5 line height"
+        case .paper: return "Light page, New York 17, gray headings. Choosing Paper also selects the Paper syntax theme and paragraph focus."
         case .mono: return "White, black SF Mono"
         case .modern: return "White, Avenir Next"
-        case .hearth: return "Cream #f5dfbb page, brown #562c2c text. Pair with the Hearth syntax theme."
         }
     }
 
@@ -42,6 +39,9 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
         textView.textColor = appearance.text
         textView.insertionPointColor = appearance.text
         textView.font = appearance.font
+        textView.selectedTextAttributes = [
+            .backgroundColor: appearance.selection
+        ]
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = appearance.lineHeightMultiple
@@ -70,38 +70,73 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
         // Pin the highlighter’s base face to the theme font (not the caret’s run).
         if let markdownView = textView as? MarkdownTextView {
             markdownView.markdownController.presentationBaseFont = appearance.font
+            markdownView.markdownController.focusDimColor = appearance.focusDim
         }
+    }
+
+    /// Side margins for a centered measure. Other themes keep a small inset.
+    func textContainerInset(contentWidth: CGFloat) -> NSSize {
+        switch self {
+        case .paper:
+            let measure: CGFloat = 680
+            let side = max(64, floor((contentWidth - measure) / 2))
+            return NSSize(width: side, height: 48)
+        case .mono, .modern:
+            return NSSize(width: 18, height: 16)
+        }
+    }
+
+    /// Applies that inset. Typewriter mode keeps the width and its own vertical padding.
+    @MainActor
+    func applyMeasure(to textView: NSTextView, scrollView: NSScrollView) {
+        let width = scrollView.contentSize.width
+        guard width > 1 else { return }
+        let inset = textContainerInset(contentWidth: width)
+        let current = textView.textContainerInset
+        let typewriter = (textView as? MarkdownTextView)?.markdownController.typewriterMode != .off
+        let next: NSSize
+        if typewriter {
+            guard abs(current.width - inset.width) > 0.5 else { return }
+            next = NSSize(width: inset.width, height: current.height)
+        } else {
+            guard abs(current.width - inset.width) > 0.5
+                    || abs(current.height - inset.height) > 0.5 else { return }
+            next = inset
+        }
+        textView.textContainerInset = next
+        (textView as? MarkdownTextView)?.markdownController.noteHostTextContainerInset()
     }
 
     private struct Appearance {
         var font: NSFont
         var background: NSColor
         var text: NSColor
+        var selection: NSColor
+        var focusDim: NSColor
         var lineHeightMultiple: CGFloat
     }
 
+    @MainActor
     private func resolvedAppearance() -> Appearance {
         switch self {
         case .paper:
-            let size: CGFloat = 16
-            let font: NSFont
-            if let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif),
-               let resolved = NSFont(descriptor: serif, size: size) {
-                font = resolved
-            } else {
-                font = NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
-            }
+            let size: CGFloat = 17
+            let font = Self.serifFont(size: size)
             return Appearance(
                 font: font,
-                background: NSColor(calibratedRed: 0.97, green: 0.95, blue: 0.90, alpha: 1),
-                text: NSColor(calibratedRed: 0.18, green: 0.16, blue: 0.14, alpha: 1),
-                lineHeightMultiple: 1.5
+                background: NSColor(srgbRed: 247 / 255, green: 247 / 255, blue: 247 / 255, alpha: 1),
+                text: NSColor(srgbRed: 31 / 255, green: 36 / 255, blue: 42 / 255, alpha: 1),
+                selection: NSColor(srgbRed: 227 / 255, green: 227 / 255, blue: 224 / 255, alpha: 1),
+                focusDim: NSColor(srgbRed: 181 / 255, green: 182 / 255, blue: 183 / 255, alpha: 1),
+                lineHeightMultiple: 1.62
             )
         case .mono:
             return Appearance(
                 font: NSFont.monospacedSystemFont(ofSize: 14, weight: .regular),
                 background: .white,
                 text: .black,
+                selection: .selectedTextBackgroundColor,
+                focusDim: FocusModeHighlighter.standardDimColor,
                 lineHeightMultiple: 1.15
             )
         case .modern:
@@ -114,23 +149,18 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
                 font: font,
                 background: .white,
                 text: NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.14, alpha: 1),
+                selection: .selectedTextBackgroundColor,
+                focusDim: FocusModeHighlighter.standardDimColor,
                 lineHeightMultiple: 1.25
             )
-        case .hearth:
-            let size: CGFloat = 16
-            let font: NSFont
-            if let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif),
-               let resolved = NSFont(descriptor: serif, size: size) {
-                font = resolved
-            } else {
-                font = NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
-            }
-            return Appearance(
-                font: font,
-                background: NSColor(srgbRed: 0xF5 / 255, green: 0xDF / 255, blue: 0xBB / 255, alpha: 1),
-                text: NSColor(srgbRed: 0x56 / 255, green: 0x2C / 255, blue: 0x2C / 255, alpha: 1),
-                lineHeightMultiple: 1.45
-            )
         }
+    }
+
+    private static func serifFont(size: CGFloat) -> NSFont {
+        if let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif),
+           let resolved = NSFont(descriptor: serif, size: size) {
+            return resolved
+        }
+        return NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
     }
 }

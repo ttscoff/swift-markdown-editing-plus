@@ -126,7 +126,14 @@ struct DemoSettingsView: View {
     }
 
     private var themeBinding: Binding<DemoEditorTheme> {
-        Binding(get: { prefs.editorTheme }, set: { prefs.editorTheme = $0 })
+        Binding(get: { prefs.editorTheme }, set: { newValue in
+            prefs.editorTheme = newValue
+            guard newValue == .paper else { return }
+            prefs.syntaxTheme = .paper
+            if prefs.focusMode == .off {
+                prefs.focusMode = .paragraph
+            }
+        })
     }
 
     private var syntaxThemeBinding: Binding<DemoSyntaxTheme> {

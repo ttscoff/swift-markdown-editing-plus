@@ -67,6 +67,16 @@ public final class MarkdownEditingController: NSObject {
         }
     }
 
+    /// Foreground used for text outside the focused sentence or paragraph.
+    public var focusDimColor: NSColor = FocusModeHighlighter.standardDimColor {
+        didSet {
+            focusHighlighter?.dimColor = focusDimColor
+            if focusMode != .off {
+                scheduleHighlight()
+            }
+        }
+    }
+
     /// Keeps the caret line at the top (~20%), middle, or bottom (~20%) of the viewport.
     public var typewriterMode: MarkdownTypewriterMode = .off {
         didSet {
@@ -612,9 +622,11 @@ public final class MarkdownEditingController: NSObject {
         forPartialWordRange charRange: NSRange,
         isFinal: Bool,
         movement: Int,
-        isAutocompleting: Bool
+        isAutocompleting _: Bool
     ) -> String? {
-        guard isFinal, !isAutocompleting, !word.isEmpty, let textView else { return nil }
+        // AppKit accepts the highlighted item inside `complete(_:)`, so that
+        // session still has to append the closer.
+        guard isFinal, !word.isEmpty, let textView else { return nil }
         let choose =
             movement == NSReturnTextMovement
             || movement == NSTabTextMovement
@@ -748,6 +760,13 @@ public final class MarkdownEditingController: NSObject {
         }
     }
 
+    /// The host changed `textContainerInset`. Typewriter scrolling keeps that
+    /// inset as the horizontal base and adds its own vertical padding.
+    public func noteHostTextContainerInset() {
+        typewriterBaseTextInset = textView?.textContainerInset
+        applyTypewriterScrolling()
+    }
+
     /// Recompute typewriter padding after the text view joins a window.
     func refreshTypewriterScrolling() {
         installTypewriterFrameObserverIfNeeded()
@@ -864,7 +883,9 @@ public final class MarkdownEditingController: NSObject {
                 invisibles = InvisiblesHighlighter()
             }
             if focusHighlighter == nil {
-                focusHighlighter = FocusModeHighlighter()
+                let highlighter = FocusModeHighlighter()
+                highlighter.dimColor = focusDimColor
+                focusHighlighter = highlighter
             }
             // Syntax first (owns temporary foreground colors), then focus dims the rest.
             highlighter?.refresh(

@@ -38,7 +38,7 @@ final class DemoDocument: ObservableObject {
         - Code fences: type a fence opener then Return
         - ⌘↩ is Return at the end of the line (a list continues with that line’s marker);
           ⇧⌘↩ inserts a blank line above the current paragraph
-        - Settings (⌘,) toggles features, markers, editor themes (Paper / Mono / Modern / Hearth), and syntax themes (System / Ink / Signal / Hearth)
+        - Settings (⌘,) toggles features, markers, editor themes (Paper / Mono / Modern), and syntax themes (System / Paper / Ink / Signal)
         - Focus mode (toolbar or Focus menu / ⇧⌘0–2): dim all but the current sentence or paragraph
         - Typewriter (toolbar or Typewriter menu): lock the caret line to top / middle / bottom
         - **Bold** with ⌘B, _italic_ with ⌘I, HTML comments with ⌘/

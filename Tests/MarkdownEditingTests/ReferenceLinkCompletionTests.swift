@@ -306,3 +306,60 @@ final class LinkCompletionDeletionTests: XCTestCase {
         XCTAssertEqual(view.string, "This is my text[^fn1]\n\n[^")
     }
 }
+
+@MainActor
+final class LinkCompletionAcceptTests: XCTestCase {
+    func testCompletingTheOnlyFootnoteDefinitionInsertsTheCloser() {
+        let text = "This is my text[^fn1]\n\n["
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        harness.window.makeKeyAndOrderFront(nil)
+        view.window?.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        view.insertText("^", replacementRange: view.selectedRange())
+        acceptScheduledCompletion(view)
+
+        XCTAssertEqual(view.string, "This is my text[^fn1]\n\n[^fn1]: ")
+    }
+
+    func testCompletingTheOnlyReferenceInsertsTheCloser() {
+        let text = "See [label][\n\n[docs]: https://example.com\n"
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        harness.window.makeKeyAndOrderFront(nil)
+        view.window?.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (text as NSString).range(of: "][").location + 2, length: 0))
+        view.insertText("d", replacementRange: view.selectedRange())
+        acceptScheduledCompletion(view)
+
+        XCTAssertTrue(view.string.hasPrefix("See [label][docs]\n"), view.string.debugDescription)
+    }
+
+    func testChoosingALaterReferenceStillClosesTheLink() {
+        let text = "See [label]\n\n[alpha]: a\n[beta]: b\n"
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        view.markdownConfiguration.set(.characterPairing, enabled: false)
+        harness.window.makeKeyAndOrderFront(nil)
+        view.window?.makeFirstResponder(view)
+        let caret = (text as NSString).range(of: "[label]").location + 7
+        view.setSelectedRange(NSRange(location: caret, length: 0))
+        view.insertText("[", replacementRange: view.selectedRange())
+        acceptScheduledCompletion(view)
+
+        let id = NSRange(location: caret + 1, length: 0)
+        view.insertCompletion("beta", forPartialWordRange: id, movement: NSOtherTextMovement, isFinal: false)
+        view.insertCompletion("beta", forPartialWordRange: id, movement: NSReturnTextMovement, isFinal: true)
+
+        let usage = view.string.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        XCTAssertEqual(usage, "See [label][beta]")
+    }
+}
+
+@MainActor
+private func acceptScheduledCompletion(_ view: MarkdownTextView) {
+    NSObject.cancelPreviousPerformRequests(withTarget: view)
+    view.isAutocompleting = true
+    view.complete(nil)
+    view.isAutocompleting = false
+}

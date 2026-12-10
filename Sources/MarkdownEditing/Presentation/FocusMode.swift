@@ -73,7 +73,10 @@ public enum FocusModeRanges {
 /// Applies a dimmed temporary foreground outside the focused range.
 @MainActor
 public final class FocusModeHighlighter {
-    public var dimColor: NSColor = NSColor.secondaryLabelColor.withAlphaComponent(0.35)
+    /// Dim used when a host has not chosen a color.
+    public static let standardDimColor = NSColor.secondaryLabelColor.withAlphaComponent(0.35)
+
+    public var dimColor: NSColor = standardDimColor
 
     public func clear(in textView: NSTextView) {
         // Foreground temporary attributes are owned jointly with syntax highlighting;

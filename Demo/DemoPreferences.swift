@@ -14,6 +14,7 @@ final class DemoPreferences: ObservableObject {
     static let tabWidthKey = "MarkdownEditing.Demo.TabWidth"
     static let editorThemeKey = "MarkdownEditing.Demo.EditorTheme"
     static let syntaxThemeKey = "MarkdownEditing.Demo.SyntaxTheme"
+    static let paperSyntaxMigrationKey = "MarkdownEditing.Demo.PaperSyntaxMigrated"
     static let focusModeKey = "MarkdownEditing.Demo.FocusMode"
     static let typewriterModeKey = "MarkdownEditing.Demo.TypewriterMode"
     static let caretShapeKey = "MarkdownEditing.Demo.CaretShape"
@@ -24,6 +25,7 @@ final class DemoPreferences: ObservableObject {
 
     private init() {
         registerDemoDefaults()
+        migratePaperSyntaxIfNeeded()
     }
 
     // MARK: - Keys
@@ -285,6 +287,21 @@ final class DemoPreferences: ObservableObject {
         caretStyle = CaretStyle()
         // Style setters already send objectWillChange; ensure one more for features.
         objectWillChange.send()
+    }
+
+    /// Paper used to sit on the System syntax palette. Move that pair to the Paper palette once.
+    private func migratePaperSyntaxIfNeeded() {
+        guard !defaults.bool(forKey: Self.paperSyntaxMigrationKey) else { return }
+        if editorTheme == .paper {
+            let raw = defaults.string(forKey: Self.syntaxThemeKey)
+            if raw == nil || raw == DemoSyntaxTheme.system.rawValue {
+                defaults.set(DemoSyntaxTheme.paper.rawValue, forKey: Self.syntaxThemeKey)
+            }
+            if focusMode == .off {
+                defaults.set(MarkdownFocusMode.paragraph.rawValue, forKey: Self.focusModeKey)
+            }
+        }
+        defaults.set(true, forKey: Self.paperSyntaxMigrationKey)
     }
 
     // MARK: - Apply to editor config

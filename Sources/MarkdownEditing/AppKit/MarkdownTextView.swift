@@ -4,8 +4,8 @@ import AppKit
 open class MarkdownTextView: NSTextView {
     public let markdownController = MarkdownEditingController()
 
-    /// True while invoking `complete(_:)` so AppKit's intermediate "final" insert is ignored.
-    private var isAutocompleting = false
+    /// True while `complete(_:)` is on the stack. Choosing an item still inserts its closer.
+    var isAutocompleting = false
 
     /// Catches F6/F7 before SwiftUI/menu key-equivalent handling can swallow them.
     private var functionKeyMonitor: Any?
@@ -655,7 +655,7 @@ open class MarkdownTextView: NSTextView {
             isFinal: isFinal
         )
 
-        if isFinal, !isAutocompleting {
+        if isFinal {
             // Move past a pre-existing closing bracket when we didn't insert one.
             let caret = selectedRange().location
             let ns = string as NSString

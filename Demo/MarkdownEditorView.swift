@@ -49,12 +49,21 @@ struct MarkdownEditorView: NSViewRepresentable {
         DemoPreferences.shared.configure(config)
 
         scrollView.documentView = textView
-        // Theme before markdown config so highlight refresh sees the face.
-        DemoPreferences.shared.editorTheme.apply(to: textView, scrollView: scrollView)
-        context.coordinator.appliedTheme = DemoPreferences.shared.editorTheme
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            context.coordinator,
+            selector: #selector(Coordinator.clipViewBoundsChanged(_:)),
+            name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView
+        )
+        // Theme after the syntax palette so Paper can lay its own colors on top.
+        let theme = DemoPreferences.shared.editorTheme
         let syntaxTheme = DemoPreferences.shared.syntaxTheme
         textView.markdownController.syntaxColors = syntaxTheme.colors()
         context.coordinator.appliedSyntaxTheme = syntaxTheme
+        theme.apply(to: textView, scrollView: scrollView)
+        theme.applyMeasure(to: textView, scrollView: scrollView)
+        context.coordinator.appliedTheme = theme
         // Configure after the text view is in a scroll view so line numbers can install.
         textView.markdownConfiguration = config
         textView.markdownController.focusMode = DemoPreferences.shared.focusMode
@@ -99,6 +108,7 @@ struct MarkdownEditorView: NSViewRepresentable {
         } else if config.style != styleBefore {
             textView.markdownConfiguration = config
         }
+        theme.applyMeasure(to: textView, scrollView: scrollView)
 
         let caret = preferences.caretStyle
         if context.coordinator.appliedCaretStyle != caret {
@@ -144,6 +154,13 @@ struct MarkdownEditorView: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let textView else { return }
             document.updateText(textView.string)
+        }
+
+        @objc func clipViewBoundsChanged(_ notification: Notification) {
+            guard let textView,
+                  let clip = notification.object as? NSClipView,
+                  let scrollView = clip.enclosingScrollView else { return }
+            DemoPreferences.shared.editorTheme.applyMeasure(to: textView, scrollView: scrollView)
         }
 
         func markdownEditingWikiTitles(prefix: String) -> [String] {
