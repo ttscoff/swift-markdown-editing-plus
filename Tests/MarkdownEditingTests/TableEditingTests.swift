@@ -187,4 +187,45 @@ final class TableEditingTests: XCTestCase {
             "| ‸aa | b |"
         )
     }
+
+    func testTabOnTheLastCellAddsAColumn() {
+        XCTAssertEqual(
+            tab("| a | ‸b |\n| --- | --- |\n| c | d |"),
+            "| a   | b   |‸     |\n| --- | --- | --- |\n| c   | d   |     |"
+        )
+    }
+
+    func testShiftTabOnTheFirstCellKeepsTheColumn() {
+        let (text, range) = parse("| ‸a   | b   |\n| --- | --- |")
+        let edit = TableEditing.tab(
+            in: EditingContext(text: text, selectedRange: range),
+            backtab: true
+        )
+        XCTAssertNotNil(edit)
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.range.length, 0)
+        XCTAssertEqual(edit?.selectedRange, range)
+        XCTAssertEqual(render(edit, text), "| ‸a   | b   |\n| --- | --- |")
+    }
+
+    func testShiftTabInTheMiddleOfTheFirstCellKeepsTheOffset() {
+        XCTAssertEqual(
+            tab("| a‸a | b |", backtab: true),
+            "| a‸a | b |"
+        )
+    }
+
+    func testShortSeparatorRowGainsADashCell() {
+        XCTAssertEqual(
+            tab("| aa | ‸b |\n| --- |"),
+            "| aa  | b   |‸     |\n| --- | --- | --- |"
+        )
+    }
+
+    func testLiveEditKeepsIndent() {
+        XCTAssertEqual(
+            tab("  | a‸a | b |"),
+            "  | aa | ‸b |"
+        )
+    }
 }

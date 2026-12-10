@@ -3,15 +3,25 @@ import Foundation
 public enum TableEditing {
     public static func tab(in context: EditingContext, backtab: Bool) -> TextEdit? {
         guard let block = Block.find(in: context) else { return nil }
+        let columns = block.rows.map(\.cells.count).max() ?? 0
+        var rows = TableLayout.rectangularize(block.rows)
+        var grown = block
+        grown.rows = rows
         if backtab {
             if block.column == 0 {
-                return block.edit(in: context, row: block.row, column: 0, offset: block.offset, atStart: false)
+                return grown.edit(in: context, row: block.row, column: 0, offset: block.offset, atStart: false)
             }
-            return block.edit(in: context, row: block.row, column: block.column - 1, offset: 0, atStart: true)
+            return grown.edit(in: context, row: block.row, column: block.column - 1, offset: 0, atStart: true)
         }
-        let columns = block.rows.map(\.cells.count).max() ?? 0
-        guard block.column + 1 < columns else { return nil }
-        return block.edit(in: context, row: block.row, column: block.column + 1, offset: 0, atStart: true)
+        if block.column + 1 >= columns {
+            for index in rows.indices {
+                let separator = !rows[index].cells.isEmpty && rows[index].cells.allSatisfy { $0.separator != nil }
+                rows[index].cells.append(.empty(separator: separator))
+            }
+            grown.rows = rows
+            return grown.edit(in: context, row: block.row, column: block.column + 1, offset: 0, atStart: true)
+        }
+        return grown.edit(in: context, row: block.row, column: block.column + 1, offset: 0, atStart: true)
     }
 }
 
