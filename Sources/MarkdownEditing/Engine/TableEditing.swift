@@ -64,13 +64,13 @@ extension TableEditing {
             let local = caret - line.range.location
             // The opening pipe sits at the indent boundary. A caret on it is inside the first cell.
             guard local >= (origin.row.indent as NSString).length else { return nil }
-            guard let span = TableEditing.span(in: origin.spans, containing: local, end: nil) else { return nil }
+            guard let span = TableEditing.span(in: origin.spans, containing: local) else { return nil }
 
             if context.selectedRange.length > 0 {
                 let end = NSMaxRange(context.selectedRange) - 1
                 let endLine = LineHelpers.line(in: context.text, containing: end)
                 guard endLine.range.location == line.range.location else { return nil }
-                guard let endSpan = TableEditing.span(in: origin.spans, containing: end - line.range.location, end: nil),
+                guard let endSpan = TableEditing.span(in: origin.spans, containing: end - line.range.location),
                       endSpan.column == span.column else {
                     return nil
                 }
@@ -126,11 +126,8 @@ extension TableEditing {
         ) -> TextEdit {
             let formatted = TableLayout.format(rows)
             let lines = formatted.components(separatedBy: "\n")
-            if trailingNewline == false, lines.count == rows.count {
-                // format() does not add a trailing newline. Keep that.
-            }
             let replacement = formatted + (trailingNewline ? "\n" : "")
-            let caret = caretLocation(in: formatted.components(separatedBy: "\n"), row: row, column: column, offset: offset, atStart: atStart)
+            let caret = caretLocation(in: lines, row: row, column: column, offset: offset, atStart: atStart)
             let original = (context.text as NSString).substring(with: range)
             // A caret in an already formatted row only moves. A selection still
             // replaces the block so the edit carries the cell text and clears the selection.
@@ -183,7 +180,8 @@ extension TableEditing {
             index += 1
         }
         guard !spans.isEmpty else { return nil }
-        // `end` is the closing pipe. A caret on that pipe belongs to the cell.
+        // `end` is the closing pipe. An interior pipe belongs to the next cell.
+        // Only the row's final pipe belongs to the last cell.
         // A caret in spaces after the row's final pipe is outside every span.
         return LineRow(row: row, spans: spans)
     }
@@ -203,8 +201,15 @@ extension TableEditing {
         )
     }
 
-    static func span(in spans: [Span], containing local: Int, end: Int?) -> Span? {
-        spans.first { local >= $0.start && local <= $0.end }
+    static func span(in spans: [Span], containing local: Int) -> Span? {
+        for (index, span) in spans.enumerated() {
+            let includesEnd = index == spans.count - 1
+            let endMatch = includesEnd ? local <= span.end : local < span.end
+            if local >= span.start, endMatch {
+                return span
+            }
+        }
+        return nil
     }
 }
 
@@ -277,7 +282,7 @@ extension TableEditing.Block {
         }
 
         let empty = rows[row].cells.allSatisfy { $0.content.isEmpty }
-        if empty, firstContent != row {
+        if empty, row > 0 {
             rows.remove(at: row)
             return leave(rows: rows, in: context)
         }

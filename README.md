@@ -11,7 +11,7 @@ Behaviors are reimplemented from Marked’s Markdown Dingus, nvALT, and the publ
 
 ## Demo
 
-A small macOS app with open/save and every feature enabled:
+A small macOS app with open/save and every feature enabled except table editing, which stays off until it is turned on in Settings:
 
 ```bash
 swift run MarkdownEditingDemo

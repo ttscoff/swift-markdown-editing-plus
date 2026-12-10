@@ -147,6 +147,10 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(tab("| a‸a | b |"), "| aa | ‸b |")
     }
 
+    func testTabSkipsAnEscapedPipe() {
+        XCTAssertEqual(tab("| a \\| ‸b | c |"), "| a \\| b | ‸c |")
+    }
+
     func testTabFromTheOpeningPipeMovesToTheNextCell() {
         XCTAssertEqual(tab("|‸ a | b |"), "| a | ‸b |")
     }
@@ -158,13 +162,22 @@ final class TableEditingTests: XCTestCase {
             backtab: false
         )
         XCTAssertEqual(render(edit, text), "| aa | ‸b |")
-        XCTAssertFalse(edit?.replacement.contains("aa") == false)
+        XCTAssertTrue(edit?.replacement.contains("aa") == true)
     }
 
     func testSelectionAcrossAPipeDeclines() {
         let text = "| aa | b |"
         let edit = TableEditing.tab(
             in: EditingContext(text: text, selectedRange: NSRange(location: 2, length: 5)),
+            backtab: false
+        )
+        XCTAssertNil(edit)
+    }
+
+    func testSelectionEndingOnTheInteriorPipeDeclines() {
+        let text = "| aa | b |"
+        let edit = TableEditing.tab(
+            in: EditingContext(text: text, selectedRange: NSRange(location: 2, length: 4)),
             backtab: false
         )
         XCTAssertNil(edit)
@@ -298,6 +311,13 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(
             pressReturn("| ‸ | |\n| --- | --- |"),
             "|     |     |\n| --- | --- |\n|‸     |     |"
+        )
+    }
+
+    func testReturnOnAnEmptyRowUnderASeparatorLeavesTheTable() {
+        XCTAssertEqual(
+            pressReturn("| --- | --- |\n| ‸ | |"),
+            "| --- | --- |\n‸"
         )
     }
 
