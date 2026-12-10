@@ -6,6 +6,7 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
     public typealias ShortcutProvider = @Sendable () -> [MarkdownKeyChord]
     public typealias UnorderedBulletProvider = @Sendable () -> MarkdownEditingStyle.UnorderedBullet
     public typealias EmphasisMarkerProvider = @Sendable () -> MarkdownEditingStyle.EmphasisMarker
+    public typealias CaretStyleProvider = @Sendable () -> CaretStyle
 
     private struct FeatureBinding {
         var provider: FeatureProvider?
@@ -45,6 +46,10 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
     private var italicMarkerKey: String?
     private var italicMarkerSuite: UserDefaults?
     private var italicMarkerBoundDefault: MarkdownEditingStyle.EmphasisMarker?
+
+    private var fixedCaretStyle = CaretStyle()
+    private var caretStyleProvider: CaretStyleProvider?
+    private var caretDisplayHandler: (@Sendable () -> Void)?
 
     public init(
         style: MarkdownEditingStyle = .init(),
@@ -302,6 +307,41 @@ public final class MarkdownEditingConfiguration: @unchecked Sendable {
         defer { lock.unlock() }
         italicMarkerProvider = provider
         italicMarkerKey = nil
+    }
+
+    // MARK: - Style: caret
+
+    public func setCaretStyle(_ style: CaretStyle) {
+        lock.lock()
+        fixedCaretStyle = style
+        caretStyleProvider = nil
+        let redraw = caretDisplayHandler
+        lock.unlock()
+        redraw?()
+    }
+
+    public func bindCaretStyle(provider: @escaping CaretStyleProvider) {
+        lock.lock()
+        caretStyleProvider = provider
+        fixedCaretStyle = CaretStyle()
+        let redraw = caretDisplayHandler
+        lock.unlock()
+        redraw?()
+    }
+
+    public func resolvedCaretStyle() -> CaretStyle {
+        lock.lock()
+        defer { lock.unlock() }
+        if let caretStyleProvider {
+            return caretStyleProvider()
+        }
+        return fixedCaretStyle
+    }
+
+    func setCaretDisplayHandler(_ handler: (@Sendable () -> Void)?) {
+        lock.lock()
+        caretDisplayHandler = handler
+        lock.unlock()
     }
 
     // MARK: - Snapshot for engine calls

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### New
 
+- **Caret style** sets the insertion caret to a bar, underline, half block, or block, with its own color and blink, steady, or pulse motion. A block is a thick bar that keeps the same width on every letter. Blink hides the caret every half second
 - **Image drop** inserts `![name](path)` for a dropped image, relative to the saved document
 - **Shift-Command-K** inserts an image link, the same as Command-K with a leading `!`
 - **Syntax theme JSON** sets heading, emphasis, bold, italic, code, link, quote, list, and fence colors in one file

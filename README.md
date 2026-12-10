@@ -313,6 +313,22 @@ Store the bullet as the raw character string (`"*"`, `"-"`, or `"+"`) in `UserDe
 
 Character pairing only inserts a closer after whitespace or at the start of a line (or when wrapping a selection), and only when the caret is not touching a non-whitespace character on the right — so `|testing` + `[` inserts a single `[`, not `[]`. Contractions like `don't` are left alone. Exception: `[` and `(` still pair right after `]`, so `[label][id]` and `[label](url)` work as expected.
 
+### Caret
+
+The insertion caret stays AppKit's bar until the host sets a style. `setCaretStyle` fixes the shape, color, and motion in code. A host that wants its users to choose binds a provider and can embed `CaretStyleEditor`. No call is required to keep the system caret.
+
+```swift
+configuration.setCaretStyle(CaretStyle(shape: .block, motion: .steady))
+
+configuration.bindCaretStyle { preferences.caretStyle }
+
+Section("Caret") {
+    CaretStyleEditor(style: $preferences.caretStyle)
+}
+```
+
+Shapes are system, bar, underline, half block, and block. Motion is blink, steady, or pulse. Blink hides the caret for half a second at a time. A missing color uses the text view's insertion point color. The underline is as wide as the next character. A block is a thick vertical bar, a quarter of the line height and at least 4 points wide, so a proportional face does not make the caret jump from letter to letter. A half block is half that thickness. Half block and block are drawn at 50% opacity. Pulse fades over one second and draws steady when Reduce Motion is on. The main caret and any extra carets share the style. Typing is unchanged.
+
 ## Wiki titles
 
 Wiki completion is off unless you enable `.wikiCompletion` and supply titles:
