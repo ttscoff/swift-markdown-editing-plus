@@ -69,33 +69,32 @@ enum TableLayout {
     }
 
     static func splitFields(_ inner: String) -> [String] {
-        let ns = inner as NSString
         var fields: [String] = []
         var current = ""
-        var index = 0
-        while index < ns.length {
-            let unit = ns.character(at: index)
-            if unit == 92 {
+        var index = inner.startIndex
+        while index < inner.endIndex {
+            let character = inner[index]
+            if character == "\\" {
                 var slashes = 0
-                while index < ns.length, ns.character(at: index) == 92 {
-                    current += ns.substring(with: NSRange(location: index, length: 1))
+                while index < inner.endIndex, inner[index] == "\\" {
+                    current.append("\\")
                     slashes += 1
-                    index += 1
+                    index = inner.index(after: index)
                 }
-                if slashes % 2 == 1, index < ns.length, ns.character(at: index) == 124 {
-                    current += "|"
-                    index += 1
+                if slashes % 2 == 1, index < inner.endIndex, inner[index] == "|" {
+                    current.append("|")
+                    index = inner.index(after: index)
                 }
                 continue
             }
-            if unit == 124 {
+            if character == "|" {
                 fields.append(current)
                 current = ""
-                index += 1
+                index = inner.index(after: index)
                 continue
             }
-            current += ns.substring(with: NSRange(location: index, length: 1))
-            index += 1
+            current.append(character)
+            index = inner.index(after: index)
         }
         fields.append(current)
         return fields
@@ -152,7 +151,10 @@ enum TableLayout {
                 + (separator.rightColon ? ":" : "")
             return " " + body + " "
         }
-        let padded = cell.content.padding(toLength: width, withPad: " ", startingAt: 0)
+        let shortfall = width - cell.content.count
+        let padded = shortfall > 0
+            ? cell.content + String(repeating: " ", count: shortfall)
+            : cell.content
         return " " + padded + " "
     }
 }

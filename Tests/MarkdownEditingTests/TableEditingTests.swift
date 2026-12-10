@@ -38,6 +38,21 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(TableLayout.format([row]), "  | a \\| b | c |")
     }
 
+    func testFormatKeepsEmojiInOneCell() {
+        let row = TableLayout.outerRow("| \u{1F600} | b |")!
+        XCTAssertEqual(row.cells.map(\.content), ["\u{1F600}", "b"])
+        XCTAssertEqual(TableLayout.format([row]), "| \u{1F600} | b |")
+
+        let ctx = EditingContext(
+            text: "|\u{1F600}|b|",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        XCTAssertEqual(
+            CleanupCommands.cleanupTables(in: ctx)?.replacement,
+            "| \u{1F600} | b |"
+        )
+    }
+
     func testOuterRowRejectsLoosePipes() {
         XCTAssertNil(TableLayout.outerRow("red | green | blue"))
         XCTAssertNil(TableLayout.outerRow("> | a | b |"))
