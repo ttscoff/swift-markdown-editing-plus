@@ -14,4 +14,59 @@ final class TableEditingTests: XCTestCase {
         config.enableAllFeatures()
         XCTAssertTrue(config.isEnabled(.tableEditing))
     }
+
+    func testFormatPadsColumnsAndKeepsColons() {
+        let rows = [
+            TableLayout.outerRow("| a | bb |")!,
+            TableLayout.outerRow("|:---|:---:|---:|")!,
+            TableLayout.outerRow("| ccc | d |")!
+        ]
+        XCTAssertEqual(
+            TableLayout.format(rows),
+            "| a   | bb  |\n| :--- | :---: | ---: |"
+                + "\n| ccc | d   |"
+        )
+    }
+
+    func testFormatKeepsIndentAndEscapedPipes() {
+        let row = TableLayout.outerRow("  | a \\| b | c |")!
+        XCTAssertEqual(row.indent, "  ")
+        XCTAssertEqual(row.cells.map(\.content), ["a \\| b", "c"])
+        XCTAssertEqual(TableLayout.format([row]), "  | a \\| b | c |")
+    }
+
+    func testOuterRowRejectsLoosePipes() {
+        XCTAssertNil(TableLayout.outerRow("red | green | blue"))
+        XCTAssertNil(TableLayout.outerRow("> | a | b |"))
+        XCTAssertNil(TableLayout.outerRow("|"))
+    }
+
+    func testCleanupStillAlignsAndKeepsColons() {
+        let loose = EditingContext(
+            text: "| a | bb |\n| - | - |\n| ccc | d |",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        let aligned = CleanupCommands.cleanupTables(in: loose)
+        XCTAssertTrue(aligned?.replacement.contains("| a   |") == true)
+
+        let colons = EditingContext(
+            text: "|:---|:---:|---:|",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        XCTAssertEqual(
+            CleanupCommands.cleanupTables(in: colons)?.replacement,
+            "| :--- | :---: | ---: |"
+        )
+    }
+
+    func testCleanupKeepsAnEscapedPipeInOneCell() {
+        let ctx = EditingContext(
+            text: "| a \\| b | c |",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        XCTAssertEqual(
+            CleanupCommands.cleanupTables(in: ctx)?.replacement,
+            "| a \\| b | c |"
+        )
+    }
 }

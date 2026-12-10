@@ -95,33 +95,19 @@ public enum CleanupCommands {
         let ns = context.text as NSString
         let slice = ns.substring(with: range)
         let lines = slice.components(separatedBy: "\n")
-        var widths: [Int] = []
-        var tableLines: [(Int, [String])] = []
+        var parsed: [(Int, TableLayout.Row)] = []
         for (index, line) in lines.enumerated() {
-            guard line.contains("|") else { continue }
-            let cells = splitTableCells(line)
-            guard cells.count >= 2 else { continue }
-            tableLines.append((index, cells))
-            while widths.count < cells.count { widths.append(0) }
-            for (i, cell) in cells.enumerated() {
-                widths[i] = max(widths[i], cell.trimmingCharacters(in: .whitespaces).count)
-            }
+            guard let row = TableLayout.cleanupRow(line) else { continue }
+            parsed.append((index, row))
         }
-        guard !tableLines.isEmpty else { return nil }
+        guard !parsed.isEmpty else { return nil }
+        let formatted = TableLayout.format(parsed.map(\.1))
+        let formattedLines = formatted.components(separatedBy: "\n")
         var newLines = lines
-        for (index, cells) in tableLines {
-            let padded = cells.enumerated().map { i, cell in
-                let trimmed = cell.trimmingCharacters(in: .whitespaces)
-                let width = i < widths.count ? widths[i] : trimmed.count
-                if trimmed.contains("-"), trimmed.allSatisfy({ $0 == "-" || $0 == ":" }) {
-                    return " " + alignedSeparator(trimmed, width: width) + " "
-                }
-                return " " + trimmed.padding(toLength: width, withPad: " ", startingAt: 0) + " "
-            }
-            newLines[index] = "|" + padded.joined(separator: "|") + "|"
+        for (offset, entry) in parsed.enumerated() {
+            newLines[entry.0] = formattedLines[offset]
         }
         let rebuilt = newLines.joined(separator: "\n")
-        guard rebuilt != slice else { return nil }
         return TextEdit(
             range: range,
             replacement: rebuilt,
@@ -195,38 +181,4 @@ public enum CleanupCommands {
         return NSRange(location: 0, length: context.utf16Length)
     }
 
-    private static func splitTableCells(_ line: String) -> [String] {
-        var result: [String] = []
-        var current = ""
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        let body: String
-        if trimmed.hasPrefix("|") {
-            body = String(trimmed.dropFirst())
-        } else {
-            body = trimmed
-        }
-        let usable = body.hasSuffix("|") ? String(body.dropLast()) : body
-        for ch in usable {
-            if ch == "|" {
-                result.append(current)
-                current = ""
-            } else {
-                current.append(ch)
-            }
-        }
-        result.append(current)
-        return result
-    }
-
-    /// Separator cell padded to `width`, keeping a leading and/or trailing colon.
-    private static func alignedSeparator(_ trimmed: String, width: Int) -> String {
-        let left = trimmed.first == ":"
-        var right = trimmed.last == ":"
-        if left && right && trimmed.count == 1 {
-            right = false
-        }
-        let markers = (left ? 1 : 0) + (right ? 1 : 0)
-        let dashes = max(3, width - markers)
-        return (left ? ":" : "") + String(repeating: "-", count: dashes) + (right ? ":" : "")
-    }
 }
