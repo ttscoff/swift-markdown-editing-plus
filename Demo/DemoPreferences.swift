@@ -365,7 +365,7 @@ extension MarkdownEditingFeature {
             .markdownLink, .htmlComment, .magicReferenceLink, .magicFootnote, .moveBlock, .semanticSelection
         ]),
         ("nvALT extras", [
-            .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .wikiCompletion
+            .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion, .wikiCompletion
         ]),
         ("Commands", [
             .criticMarkup, .cleanupLists, .cleanupParagraphs, .cleanupTables,

@@ -560,20 +560,10 @@ public final class MarkdownEditingController: NSObject {
             in: textView.string,
             at: selection.location
         )
-        switch context.kind {
-        case .usage, .definition:
-            guard enabled(.referenceCompletion) else {
-                return NSRange(location: NSNotFound, length: 0)
-            }
-            return context.range
-        case .wiki:
-            guard enabled(.wikiCompletion) else {
-                return NSRange(location: NSNotFound, length: 0)
-            }
-            return context.range
-        case .none:
+        guard completionIsEnabled(context.kind) else {
             return NSRange(location: NSNotFound, length: 0)
         }
+        return context.range
     }
 
     public func completions(forPartialWordRange charRange: NSRange) -> [String]? {
@@ -593,27 +583,27 @@ public final class MarkdownEditingController: NSObject {
                 in: text,
                 at: textView.selectedRange().location
             )
-            guard atSelection.kind != .none else { return nil }
+            guard completionIsEnabled(atSelection.kind) else { return nil }
             return candidates(for: atSelection, query: query, in: text)
         }
+        guard completionIsEnabled(context.kind) else { return nil }
         return candidates(for: context, query: query, in: text)
     }
 
-    /// Whether the caret is in a link-completion context that should show a popup.
+    /// Whether the caret is in a completion context that should show a popup.
     public func shouldOfferLinkCompletion() -> Bool {
         guard let textView else { return false }
         let context = ReferenceLinkCompletion.context(
             in: textView.string,
             at: textView.selectedRange().location
         )
-        switch context.kind {
-        case .usage, .definition:
-            return enabled(.referenceCompletion)
-        case .wiki:
-            return enabled(.wikiCompletion)
-        case .none:
-            return false
-        }
+        return completionIsEnabled(context.kind)
+    }
+
+    /// Inserts the `: ` that finishes a footnote definition after the id is in place.
+    public func applyFootnoteDefinitionTrailer(at caret: Int) {
+        guard enabled(.footnoteCompletion), let textView else { return }
+        _ = apply(ReferenceLinkCompletion.definitionTrailer(in: textView.string, at: caret))
     }
 
     /// Adjusts the accepted completion word (adds closing `]` / `]]` when needed).
@@ -654,10 +644,30 @@ public final class MarkdownEditingController: NSObject {
         case .usage, .definition:
             let hasCloser = end < ns.length && ns.character(atUTF16Offset: end) == "]"
             return ReferenceLinkCompletion.insertion(for: word, hasClosingBracket: hasCloser)
+        case .footnoteUsage, .footnoteDefinition:
+            let hasCloser = end < ns.length && ns.character(atUTF16Offset: end) == "]"
+            return ReferenceLinkCompletion.footnoteInsertion(
+                for: word,
+                hasClosingBracket: hasCloser,
+                isDefinition: context.kind == .footnoteDefinition
+            )
         case .wiki:
             return ReferenceLinkCompletion.wikiInsertion(for: word, in: text, after: charRange)
         case .none:
             return nil
+        }
+    }
+
+    private func completionIsEnabled(_ kind: LinkCompletionKind) -> Bool {
+        switch kind {
+        case .usage, .definition:
+            return enabled(.referenceCompletion)
+        case .wiki:
+            return enabled(.wikiCompletion)
+        case .footnoteUsage, .footnoteDefinition:
+            return enabled(.footnoteCompletion)
+        case .none:
+            return false
         }
     }
 
@@ -682,6 +692,13 @@ public final class MarkdownEditingController: NSObject {
                 kind: context.kind,
                 query: query,
                 extraIDs: extra
+            )
+        case .footnoteUsage, .footnoteDefinition:
+            return ReferenceLinkCompletion.candidates(
+                in: text,
+                kind: context.kind,
+                query: query,
+                caret: NSMaxRange(context.range)
             )
         case .none:
             return []

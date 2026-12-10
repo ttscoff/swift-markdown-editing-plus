@@ -42,6 +42,7 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case checkboxClick
     case tabMagicLink
     case referenceCompletion
+    case footnoteCompletion
     case wikiCompletion
 
     // Commands
@@ -88,6 +89,7 @@ extension MarkdownEditingFeature {
              .checkboxClick,
              .tabMagicLink,
              .referenceCompletion,
+             .footnoteCompletion,
              .criticMarkup,
              .cleanupLists,
              .cleanupParagraphs,

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import MarkdownEditing
 
@@ -104,5 +105,204 @@ final class ReferenceLinkCompletionTests: XCTestCase {
     func testInsertionAddsClosingBracket() {
         XCTAssertEqual(ReferenceLinkCompletion.insertion(for: "docs", hasClosingBracket: false), "docs]")
         XCTAssertEqual(ReferenceLinkCompletion.insertion(for: "docs", hasClosingBracket: true), "docs")
+    }
+
+    func testLineStartFootnoteOffersUndefinedIds() {
+        let text = "This is my text[^fn1]\n\n[^"
+        let caret = (text as NSString).length
+        let ctx = ReferenceLinkCompletion.context(in: text, at: caret)
+        XCTAssertEqual(ctx.kind, .footnoteDefinition)
+        XCTAssertEqual((text as NSString).substring(with: ctx.range), "")
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(in: text, kind: .footnoteDefinition, query: ""),
+            ["fn1"]
+        )
+    }
+
+    func testInlineFootnoteOffersDefinedIds() {
+        let text = "Again [^f\n\n[^fn1]: a note\n[^fn2]: another\n"
+        let caret = (text as NSString).range(of: "[^f").location + 3
+        let ctx = ReferenceLinkCompletion.context(in: text, at: caret)
+        XCTAssertEqual(ctx.kind, .footnoteUsage)
+        XCTAssertEqual((text as NSString).substring(with: ctx.range), "f")
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(in: text, kind: .footnoteUsage, query: "f"),
+            ["fn1", "fn2"]
+        )
+    }
+
+    func testFootnoteDefinitionSkipsIdsThatAlreadyHaveDefinitions() {
+        let text = "Used [^fn1] and [^fn2].\n\n[^fn1]: done\n[^"
+        let candidates = ReferenceLinkCompletion.candidates(
+            in: text,
+            kind: .footnoteDefinition,
+            query: ""
+        )
+        XCTAssertEqual(candidates, ["fn2"])
+    }
+
+    func testFootnoteBeingTypedIsNotAnUndefinedCandidate() {
+        let text = "[^testing1]: This is a quick footnote\n\n[^t]"
+        let caret = (text as NSString).range(of: "[^t]").location + 3
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(
+                in: text,
+                kind: .footnoteDefinition,
+                query: "t",
+                caret: caret
+            ),
+            []
+        )
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(
+                in: "See [^fn1] and [^other]\n\n[^t]",
+                kind: .footnoteDefinition,
+                query: "",
+                caret: ("See [^fn1] and [^other]\n\n[^t]" as NSString).range(of: "[^t]").location + 3
+            ),
+            ["fn1", "other"]
+        )
+    }
+
+    func testFootnoteMarkerIsNotALinkDefinition() {
+        let text = "[^fn"
+        let ctx = ReferenceLinkCompletion.context(in: text, at: (text as NSString).length)
+        XCTAssertEqual(ctx.kind, .footnoteDefinition)
+        XCTAssertEqual((text as NSString).substring(with: ctx.range), "fn")
+    }
+
+    func testFootnoteInsertion() {
+        XCTAssertEqual(
+            ReferenceLinkCompletion.footnoteInsertion(for: "fn1", hasClosingBracket: false, isDefinition: false),
+            "fn1]"
+        )
+        XCTAssertEqual(
+            ReferenceLinkCompletion.footnoteInsertion(for: "fn1", hasClosingBracket: true, isDefinition: false),
+            "fn1"
+        )
+        XCTAssertEqual(
+            ReferenceLinkCompletion.footnoteInsertion(for: "fn1", hasClosingBracket: false, isDefinition: true),
+            "fn1]: "
+        )
+        XCTAssertEqual(
+            ReferenceLinkCompletion.footnoteInsertion(for: "fn1", hasClosingBracket: true, isDefinition: true),
+            "fn1"
+        )
+    }
+
+    func testFootnoteDefinitionTrailerAfterExistingBracket() {
+        let text = "This is my text[^fn1]\n\n[^fn1]"
+        let caret = (text as NSString).length - 1
+        let edit = ReferenceLinkCompletion.definitionTrailer(in: text, at: caret)
+        let result = (text as NSString).replacingCharacters(in: edit!.range, with: edit!.replacement)
+        XCTAssertEqual(result, "This is my text[^fn1]\n\n[^fn1]: ")
+        XCTAssertEqual(edit?.selectedRange.location, (result as NSString).length)
+    }
+
+    func testFootnoteDefinitionTrailerWhenTheCloserIsMissing() {
+        let text = "This is my text[^fn1]\n\n[^fn1"
+        let caret = (text as NSString).length
+        let edit = ReferenceLinkCompletion.definitionTrailer(in: text, at: caret)
+        let result = (text as NSString).replacingCharacters(in: edit!.range, with: edit!.replacement)
+        XCTAssertEqual(result, "This is my text[^fn1]\n\n[^fn1]: ")
+        XCTAssertEqual(edit?.selectedRange.location, (result as NSString).length)
+    }
+
+    func testNoFootnoteCompletionInsideAFence() {
+        let text = "```\n[^fn\n```\n"
+        let caret = (text as NSString).range(of: "[^fn").location + 4
+        XCTAssertEqual(ReferenceLinkCompletion.context(in: text, at: caret).kind, .none)
+    }
+}
+
+@MainActor
+final class LinkCompletionDeletionTests: XCTestCase {
+    func testBackspaceDoesNotRestoreTheOnlyReferenceMatch() {
+        let text = "See [label][docs\n\n[docs]: https://example.com\n"
+        let harness = ShortcutHarness(text)
+        let caret = (text as NSString).range(of: "][docs").location + 6
+        harness.textView.setSelectedRange(NSRange(location: caret, length: 0))
+
+        harness.textView.deleteBackward(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertEqual(
+            harness.textView.string,
+            "See [label][doc\n\n[docs]: https://example.com\n"
+        )
+    }
+
+    func testBackspaceClearsASoleMatchInsertedInsidePairedBrackets() {
+        let text = "See [missing][missing]\n\n"
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        view.insertText("[", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertEqual(view.string, "See [missing][missing]\n\n[missing]")
+        XCTAssertGreaterThan(view.selectedRange().length, 0)
+
+        view.deleteBackward(nil)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertEqual(view.string, "See [missing][missing]\n\n[]")
+        XCTAssertEqual(view.selectedRange().length, 0)
+    }
+
+    func testTypingCaretKeepsTheFootnoteOpenUntilASuggestionIsChosen() {
+        let text = "This is my text[^fn1]\n\n["
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        view.insertText("^", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        let afterCaret = "\(view.string.debugDescription) sel \(view.selectedRange())"
+        view.insertText("e", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertFalse(view.string.contains("]:"), afterCaret + " then " + view.string.debugDescription)
+
+        let ns = view.string as NSString
+        let marker = ns.range(of: "[^", options: .backwards)
+        let partial = NSRange(location: marker.location + 2, length: ns.length - (marker.location + 2))
+        view.insertCompletion(
+            "fn1",
+            forPartialWordRange: partial,
+            movement: NSReturnTextMovement,
+            isFinal: true
+        )
+        XCTAssertTrue(view.string.hasSuffix("[^fn1]: "), view.string.debugDescription)
+    }
+
+    func testContinuingAFootnoteIdDoesNotCloseTheDefinition() {
+        let text = "[^testing1]: This is a quick footnote\n\n[^]"
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        let caret = (text as NSString).range(of: "[^]").location + 2
+        view.setSelectedRange(NSRange(location: caret, length: 0))
+        let range = view.rangeForUserCompletion
+        var index = 0
+        let offered = view.completions(forPartialWordRange: range, indexOfSelectedItem: &index)
+        view.insertText("t", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        view.insertText("e", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(
+            view.string,
+            "[^testing1]: This is a quick footnote\n\n[^te]",
+            "range \(range) offered \(String(describing: offered))"
+        )
+    }
+
+    func testFootnoteCompletionCanBeTurnedOff() {
+        let text = "This is my text[^fn1]\n\n["
+        let harness = ShortcutHarness(text)
+        let view = harness.textView
+        view.markdownConfiguration.set(.footnoteCompletion, enabled: false)
+        view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        view.insertText("^", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertEqual(view.string, "This is my text[^fn1]\n\n[^")
     }
 }

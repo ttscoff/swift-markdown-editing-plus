@@ -199,15 +199,17 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func deleteBackward(_ sender: Any?) {
+        // A deletion must win over a completion that has not run yet. AppKit
+        // inserts the sole remaining match inside `complete(_:)`, so running it
+        // again after Backspace puts the deleted characters back.
+        cancelPendingLinkCompletion()
         if markdownController.handleMultiCursorDeleteBackward() {
             return
         }
         if markdownController.handleDeleteBackward() {
-            scheduleLinkCompletionIfNeeded()
             return
         }
         super.deleteBackward(sender)
-        scheduleLinkCompletionIfNeeded()
     }
 
     open override func insertNewline(_ sender: Any?) {
@@ -657,22 +659,32 @@ open class MarkdownTextView: NSTextView {
             // Move past a pre-existing closing bracket when we didn't insert one.
             let caret = selectedRange().location
             let ns = string as NSString
+            let context = ReferenceLinkCompletion.context(in: string, at: min(caret, ns.length))
             if caret < ns.length, ns.character(atUTF16Offset: caret) == "]" {
-                let context = ReferenceLinkCompletion.context(in: string, at: caret)
-                if context.kind == .usage || context.kind == .definition {
+                switch context.kind {
+                case .usage, .definition, .footnoteUsage, .footnoteDefinition:
                     setSelectedRange(NSRange(location: caret + 1, length: 0))
+                case .wiki, .none:
+                    break
                 }
+            }
+            if context.kind == .footnoteDefinition {
+                markdownController.applyFootnoteDefinitionTrailer(at: NSMaxRange(selectedRange()))
             }
         }
     }
 
-    private func scheduleLinkCompletionIfNeeded() {
-        guard markdownController.shouldOfferLinkCompletion() else { return }
+    private func cancelPendingLinkCompletion() {
         NSObject.cancelPreviousPerformRequests(
             withTarget: self,
             selector: #selector(performScheduledLinkCompletion),
             object: nil
         )
+    }
+
+    private func scheduleLinkCompletionIfNeeded() {
+        guard markdownController.shouldOfferLinkCompletion() else { return }
+        cancelPendingLinkCompletion()
         perform(#selector(performScheduledLinkCompletion), with: nil, afterDelay: 0)
     }
 

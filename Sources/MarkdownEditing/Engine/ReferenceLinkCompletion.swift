@@ -9,6 +9,10 @@ public enum LinkCompletionKind: Sendable, Equatable {
     case definition
     /// Inside `[[partial` — suggest host-provided wiki titles.
     case wiki
+    /// Inside inline `[^partial` — suggest footnote ids that have definitions.
+    case footnoteUsage
+    /// At the start of a line, inside `[^partial` — suggest referenced ids that have no definition.
+    case footnoteDefinition
 }
 
 public struct LinkCompletionContext: Sendable, Equatable {
@@ -38,8 +42,12 @@ public enum ReferenceLinkCompletion {
         }
 
         let prefix = linePrefix(in: document, upTo: location)
-        let full = NSRange(location: 0, length: (prefix as NSString).length)
         let lineStart = location - (prefix as NSString).length
+        if let footnote = footnoteContext(in: prefix, lineStart: lineStart) {
+            return footnote
+        }
+
+        let full = NSRange(location: 0, length: (prefix as NSString).length)
 
         if let usageRegex = try? NSRegularExpression(pattern: #"!?\[[^\]\n]*\]\[([^\]\n]*)$"#),
            let match = usageRegex.firstMatch(in: prefix, range: full),
@@ -103,7 +111,8 @@ public enum ReferenceLinkCompletion {
         kind: LinkCompletionKind,
         query: String,
         extraIDs: [String] = [],
-        wikiTitles: [String] = []
+        wikiTitles: [String] = [],
+        caret: Int? = nil
     ) -> [String] {
         switch kind {
         case .none:
@@ -121,7 +130,55 @@ public enum ReferenceLinkCompletion {
             var missing = refs.used.filter { !defined.contains(normalizeKey($0)) }
             missing.append(contentsOf: extraIDs.filter { !defined.contains(normalizeKey($0)) })
             return filter(Array(Set(missing)), query: query)
+        case .footnoteUsage:
+            return filter(
+                collectFootnotes(in: document, ignoringUseAt: caret).defined,
+                query: query
+            )
+        case .footnoteDefinition:
+            let notes = collectFootnotes(in: document, ignoringUseAt: caret)
+            let defined = Set(notes.defined.map { normalizeKey($0) })
+            let missing = notes.used.filter { !defined.contains(normalizeKey($0)) }
+            return filter(Array(Set(missing)), query: query)
         }
+    }
+
+    public static func footnoteInsertion(
+        for label: String,
+        hasClosingBracket: Bool,
+        isDefinition: Bool
+    ) -> String {
+        if isDefinition {
+            return hasClosingBracket ? label : label + "]: "
+        }
+        return hasClosingBracket ? label : label + "]"
+    }
+
+    /// Places the caret after `[^id]: ` once the id itself is in the document.
+    /// Returns nil when the id is empty or the suffix is already present.
+    public static func definitionTrailer(in document: String, at caret: Int) -> TextEdit? {
+        let ns = document as NSString
+        guard caret >= 0, caret <= ns.length else { return nil }
+        if hasColonSpace(endingAt: caret, in: ns) { return nil }
+
+        let probe: Int
+        if caret < ns.length, ns.character(atUTF16Offset: caret) == "]" {
+            probe = caret
+        } else if caret > 0, ns.character(atUTF16Offset: caret - 1) == "]" {
+            probe = caret - 1
+        } else {
+            probe = caret
+        }
+        let footnote = context(in: document, at: probe)
+        guard footnote.kind == .footnoteDefinition, footnote.range.length > 0 else { return nil }
+
+        if caret < ns.length, ns.character(atUTF16Offset: caret) == "]" {
+            return trailerAfterBracket(in: ns, bracketAt: caret)
+        }
+        if caret > 0, ns.character(atUTF16Offset: caret - 1) == "]" {
+            return trailerAfterBracket(in: ns, bracketAt: caret - 1)
+        }
+        return TextEdit.insert("]: ", at: caret)
     }
 
     public static func insertion(for label: String, hasClosingBracket: Bool) -> String {
@@ -147,6 +204,112 @@ public enum ReferenceLinkCompletion {
     private struct Refs {
         var definitions: [String]
         var used: [String]
+    }
+
+    private struct Footnotes {
+        var defined: [String]
+        var used: [String]
+    }
+
+    private static func footnoteContext(in prefix: String, lineStart: Int) -> LinkCompletionContext? {
+        let full = NSRange(location: 0, length: (prefix as NSString).length)
+        if let defRegex = try? NSRegularExpression(pattern: #"^[ ]{0,3}\[\^([^\]\n]*)$"#),
+           let match = defRegex.firstMatch(in: prefix, range: full),
+           match.numberOfRanges > 1 {
+            var query = match.range(at: 1)
+            query.location += lineStart
+            return LinkCompletionContext(kind: .footnoteDefinition, range: query)
+        }
+        if let useRegex = try? NSRegularExpression(pattern: #"\[\^([^\]\n]*)$"#),
+           let match = useRegex.firstMatch(in: prefix, range: full),
+           match.numberOfRanges > 1 {
+            var query = match.range(at: 1)
+            query.location += lineStart
+            return LinkCompletionContext(kind: .footnoteUsage, range: query)
+        }
+        return nil
+    }
+
+    private static func trailerAfterBracket(in ns: NSString, bracketAt: Int) -> TextEdit? {
+        let after = bracketAt + 1
+        if after + 1 < ns.length,
+           ns.character(atUTF16Offset: after) == ":",
+           ns.character(atUTF16Offset: after + 1) == " " {
+            return TextEdit.moveCursor(to: after + 2)
+        }
+        if after < ns.length, ns.character(atUTF16Offset: after) == ":" {
+            let next = after + 1
+            if next == ns.length || ns.character(atUTF16Offset: next)?.isNewline == true {
+                return TextEdit.insert(" ", at: next)
+            }
+            return TextEdit.moveCursor(to: next)
+        }
+        return TextEdit.insert(": ", at: after)
+    }
+
+    private static func hasColonSpace(endingAt caret: Int, in ns: NSString) -> Bool {
+        guard caret >= 2 else { return false }
+        return ns.substring(with: NSRange(location: caret - 2, length: 2)) == ": "
+    }
+
+    private static func collectFootnotes(in document: String, ignoringUseAt caret: Int? = nil) -> Footnotes {
+        var defined: [String] = []
+        var used: [String] = []
+        var definedKeys = Set<String>()
+        var usedKeys = Set<String>()
+        var inFence = false
+        var fenceChar: Character?
+
+        LineHelpers.enumerateLines(in: document) { line in
+            if let fence = LineHelpers.isFenceLine(line.content) {
+                let marker = fence.marker.first
+                if !inFence {
+                    inFence = true
+                    fenceChar = marker
+                } else if marker == fenceChar {
+                    inFence = false
+                    fenceChar = nil
+                }
+                return
+            }
+            if inFence { return }
+
+            let content = line.content
+            let ns = content as NSString
+            let full = NSRange(location: 0, length: ns.length)
+            if let defRegex = try? NSRegularExpression(pattern: #"^[ ]{0,3}\[\^([^\]]+)\]:"#),
+               let match = defRegex.firstMatch(in: content, range: full),
+               match.numberOfRanges > 1 {
+                let label = normalizeLabel(ns.substring(with: match.range(at: 1)))
+                let key = normalizeKey(label)
+                if !label.isEmpty, !definedKeys.contains(key) {
+                    definedKeys.insert(key)
+                    defined.append(label)
+                }
+                return
+            }
+
+            if let useRegex = try? NSRegularExpression(pattern: #"\[\^([^\]]+)\](?!:)"#) {
+                for match in useRegex.matches(in: content, range: full) where match.numberOfRanges > 1 {
+                    let docRange = NSRange(
+                        location: line.contentRange.location + match.range.location,
+                        length: match.range.length
+                    )
+                    // The paired `]` after the caret is the footnote being typed, not a use.
+                    if let caret, caret >= docRange.location, caret < NSMaxRange(docRange) {
+                        continue
+                    }
+                    let label = normalizeLabel(ns.substring(with: match.range(at: 1)))
+                    let key = normalizeKey(label)
+                    if !label.isEmpty, !usedKeys.contains(key) {
+                        usedKeys.insert(key)
+                        used.append(label)
+                    }
+                }
+            }
+        }
+
+        return Footnotes(defined: defined, used: used)
     }
 
     private static func collectReferences(in document: String) -> Refs {

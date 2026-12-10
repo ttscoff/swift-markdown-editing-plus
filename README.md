@@ -291,9 +291,11 @@ config.bind(.characterPairing, key: "UseAutoPairing", default: true)
 config.set(.wikiCompletion, enabled: true)
 ```
 
-### Reference and wiki completion
+### Reference, footnote, and wiki completion
 
-With `.referenceCompletion` enabled, typing `][` (or a definition line `[id`) opens AppKit’s completion list of ids from the document. Choosing an item inserts the id and a closing `]` when needed. `.wikiCompletion` does the same for `[[` titles via `markdownEditingWikiTitles(prefix:)`.
+With `.referenceCompletion` enabled, typing `][` (or a definition line `[id`) opens AppKit’s completion list of ids from the document. Choosing an item inserts the id and a closing `]` when needed. Backspace deletes that text and leaves it deleted: a sole remaining match is not written back. `.wikiCompletion` does the same for `[[` titles via `markdownEditingWikiTitles(prefix:)`.
+
+`.footnoteCompletion` (default on) does the same for footnotes. Typing `[^` in a paragraph offers ids that already have a `[^id]:` definition. A `[^` at the start of a line, with up to three leading spaces, offers ids that are referenced and still have no definition. Characters you type stay inside the id. Choosing a suggestion inserts that id, a closing `]` when it is missing, and `: ` so the note can be typed. Backspace leaves a deleted match deleted.
 
 ### Style (bullet, emphasis markers)
 
@@ -347,7 +349,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 |------|--------|
 | Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
-| nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `wikiCompletion` |
+| nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers` |
 
