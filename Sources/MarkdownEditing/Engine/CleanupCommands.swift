@@ -108,6 +108,7 @@ public enum CleanupCommands {
             newLines[entry.0] = formattedLines[offset]
         }
         let rebuilt = newLines.joined(separator: "\n")
+        guard rebuilt != slice else { return nil }
         return TextEdit(
             range: range,
             replacement: rebuilt,

@@ -126,7 +126,7 @@ enum TableLayout {
                 let length: Int
                 if let separator = cell.separator {
                     let markers = (separator.leftColon ? 1 : 0) + (separator.rightColon ? 1 : 0)
-                    length = cell.content.count - markers
+                    length = max(cell.content.count, 3 + markers)
                 } else {
                     length = cell.content.count
                 }

@@ -23,8 +23,11 @@ final class TableEditingTests: XCTestCase {
         ]
         XCTAssertEqual(
             TableLayout.format(rows),
-            "| a   | bb  |\n| :--- | :---: | ---: |"
-                + "\n| ccc | d   |"
+            """
+            | a    | bb    |
+            | :--- | :---: | ---: |
+            | ccc  | d     |
+            """
         )
     }
 
@@ -61,12 +64,31 @@ final class TableEditingTests: XCTestCase {
 
     func testCleanupKeepsAnEscapedPipeInOneCell() {
         let ctx = EditingContext(
-            text: "| a \\| b | c |",
+            text: "|a \\| b|c|",
             selectedRange: NSRange(location: 0, length: 0)
         )
         XCTAssertEqual(
             CleanupCommands.cleanupTables(in: ctx)?.replacement,
             "| a \\| b | c |"
         )
+    }
+
+    func testCleanupLeavesAnAlignedTableAlone() {
+        let ctx = EditingContext(
+            text: "| a   | b   |\n| --- | --- |",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        XCTAssertNil(CleanupCommands.cleanupTables(in: ctx))
+    }
+
+    func testRectangularizePadsAShortRow() {
+        let rows = [
+            TableLayout.outerRow("| a |")!,
+            TableLayout.outerRow("| --- | --- |")!
+        ]
+        let padded = TableLayout.rectangularize(rows)
+        XCTAssertEqual(padded[0].cells.count, 2)
+        XCTAssertEqual(padded[0].cells[1].content, "")
+        XCTAssertNotNil(padded[1].cells[1].separator)
     }
 }
