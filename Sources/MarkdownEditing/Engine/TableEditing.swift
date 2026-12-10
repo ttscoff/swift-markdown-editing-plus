@@ -23,6 +23,18 @@ public enum TableEditing {
         }
         return grown.edit(in: context, row: block.row, column: block.column + 1, offset: 0, atStart: true)
     }
+
+    public static func newline(in context: EditingContext) -> TextEdit? {
+        guard let block = Block.find(in: context) else { return nil }
+        return block.newline(in: context)
+    }
+
+    public static func commandReturn(in context: EditingContext) -> TextEdit? {
+        guard var block = Block.find(in: context) else { return nil }
+        let columns = block.rows.map(\.cells.count).max() ?? 1
+        block.column = columns - 1
+        return block.newline(in: context)
+    }
 }
 
 extension TableEditing {
@@ -204,6 +216,114 @@ extension TableEditing.Span {
 }
 
 extension TableEditing.Block {
+    func newline(in context: EditingContext) -> TextEdit {
+        var rows = TableLayout.rectangularize(self.rows)
+        let contentIndexes = rows.indices.filter { index in
+            rows[index].cells.contains { $0.separator == nil }
+        }
+        let isSeparator = !rows[row].cells.isEmpty && rows[row].cells.allSatisfy { $0.separator != nil }
+        let indent = rows[row].indent
+
+        if isSeparator {
+            if let destination = contentIndexes.first(where: { $0 > row }) {
+                var copy = self
+                copy.rows = rows
+                return copy.edit(in: context, row: destination, column: column, offset: 0, atStart: true)
+            }
+            let count = rows.map(\.cells.count).max() ?? 1
+            rows.append(TableLayout.Row(
+                indent: indent,
+                cells: Array(repeating: TableLayout.Cell.empty(separator: false), count: count)
+            ))
+            var copy = self
+            copy.rows = rows
+            return copy.edit(in: context, row: rows.count - 1, column: column, offset: 0, atStart: true)
+        }
+
+        let firstContent = contentIndexes.first
+        let hasSeparator = rows.contains { row in
+            !row.cells.isEmpty && row.cells.allSatisfy { $0.separator != nil }
+        }
+        if firstContent == row, !hasSeparator {
+            let count = rows.map(\.cells.count).max() ?? 1
+            let separator = TableLayout.Row(
+                indent: indent,
+                cells: Array(repeating: TableLayout.Cell.empty(separator: true), count: count)
+            )
+            rows.insert(separator, at: row + 1)
+            let later = rows.indices.first { index in
+                index > row + 1 && rows[index].cells.contains { $0.separator == nil }
+            }
+            if let later {
+                var copy = self
+                copy.rows = rows
+                return copy.edit(in: context, row: later, column: column, offset: 0, atStart: true)
+            }
+            rows.insert(
+                TableLayout.Row(indent: indent, cells: Array(repeating: TableLayout.Cell.empty(separator: false), count: count)),
+                at: row + 2
+            )
+            var copy = self
+            copy.rows = rows
+            return copy.edit(in: context, row: row + 2, column: column, offset: 0, atStart: true)
+        }
+
+        if let destination = rows.indices.first(where: { index in
+            index > row && rows[index].cells.contains { $0.separator == nil }
+        }) {
+            var copy = self
+            copy.rows = rows
+            return copy.edit(in: context, row: destination, column: column, offset: 0, atStart: true)
+        }
+
+        let empty = rows[row].cells.allSatisfy { $0.content.isEmpty }
+        if empty, firstContent != row {
+            rows.remove(at: row)
+            return leave(rows: rows, in: context)
+        }
+
+        let count = rows.map(\.cells.count).max() ?? 1
+        let blankRow = TableLayout.Row(
+            indent: indent,
+            cells: Array(repeating: TableLayout.Cell.empty(separator: false), count: count)
+        )
+        var insertAt = row + 1
+        while insertAt < rows.count, rows[insertAt].cells.allSatisfy({ $0.separator != nil }) {
+            insertAt += 1
+        }
+        rows.insert(blankRow, at: insertAt)
+        var copy = self
+        copy.rows = rows
+        return copy.edit(in: context, row: insertAt, column: column, offset: 0, atStart: true)
+    }
+
+    func leave(rows: [TableLayout.Row], in context: EditingContext) -> TextEdit {
+        let body = TableLayout.format(rows)
+        let ns = context.text as NSString
+        let after = NSMaxRange(range)
+        let replacement: String
+        let caret: Int
+        if after >= ns.length {
+            replacement = body + "\n"
+            caret = (replacement as NSString).length
+        } else {
+            let next = LineHelpers.line(in: context.text, containing: after)
+            let blank = next.content.trimmingCharacters(in: .whitespaces).isEmpty
+            if blank {
+                replacement = body + "\n"
+                caret = (replacement as NSString).length
+            } else {
+                replacement = body + "\n\n"
+                caret = ((body + "\n") as NSString).length
+            }
+        }
+        return TextEdit(
+            range: range,
+            replacement: replacement,
+            selectedRange: NSRange(location: range.location + caret, length: 0)
+        )
+    }
+
     func caretLocation(in lines: [String], row: Int, column: Int, offset: Int, atStart: Bool) -> Int {
         var location = 0
         for index in 0..<row {

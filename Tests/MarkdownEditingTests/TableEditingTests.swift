@@ -228,4 +228,98 @@ final class TableEditingTests: XCTestCase {
             "  | aa | ‸b |"
         )
     }
+
+    private func pressReturn(_ marked: String) -> String {
+        let (text, range) = parse(marked)
+        let edit = TableEditing.newline(in: EditingContext(text: text, selectedRange: range))
+        return render(edit, text)
+    }
+
+    func testReturnOnTheFirstRowInsertsTheAlignmentRow() {
+        XCTAssertEqual(
+            pressReturn("| ‸a | b |"),
+            "| a   | b   |\n| --- | --- |\n|‸     |     |"
+        )
+        XCTAssertEqual(
+            pressReturn("| a | ‸b |"),
+            "| a   | b   |\n| --- | --- |\n|     |‸     |"
+        )
+    }
+
+    func testReturnOnAHeaderMovesIntoTheBody() {
+        XCTAssertEqual(
+            pressReturn("| ‸a | b |\n| --- | --- |\n| one | two |"),
+            "| a   | b   |\n| --- | --- |\n| ‸one | two |"
+        )
+    }
+
+    func testReturnInsertsAMissingSeparatorWithoutANewBody() {
+        XCTAssertEqual(
+            pressReturn("| ‸a | b |\n| one | two |"),
+            "| a   | b   |\n| --- | --- |\n| ‸one | two |"
+        )
+    }
+
+    func testReturnOnTheLastRowInsertsARow() {
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| ‸one | two |"),
+            "| a   | b   |\n| --- | --- |\n| one | two |\n|‸     |     |"
+        )
+    }
+
+    func testReturnOnAnEmptyLastRowLeavesTheTable() {
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| ‸ | |\nnext"),
+            "| a   | b   |\n| --- | --- |\n‸\nnext"
+        )
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| ‸ | |\n\nnext"),
+            "| a   | b   |\n| --- | --- |\n‸\nnext"
+        )
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| ‸ | |"),
+            "| a   | b   |\n| --- | --- |\n‸"
+        )
+    }
+
+    func testReturnOnAnEmptyMiddleRowMovesDown() {
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| ‸ | |\n| one | two |"),
+            "| a   | b   |\n| --- | --- |\n|     |     |\n| ‸one | two |"
+        )
+    }
+
+    func testReturnOnAnEmptyHeaderStillGrowsTheTable() {
+        XCTAssertEqual(
+            pressReturn("| ‸ | |"),
+            "|     |     |\n| --- | --- |\n|‸     |     |"
+        )
+        XCTAssertEqual(
+            pressReturn("| ‸ | |\n| --- | --- |"),
+            "|     |     |\n| --- | --- |\n|‸     |     |"
+        )
+    }
+
+    func testReturnOnTheSeparatorMovesToTheBody() {
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --‸- | --- |\n| one | two |"),
+            "| a   | b   |\n| --- | --- |\n| ‸one | two |"
+        )
+    }
+
+    func testCommandReturnUsesTheLastCell() {
+        let (text, range) = parse("| ‸a | b |\n| --- | --- |\n| one | two |")
+        let edit = TableEditing.commandReturn(in: EditingContext(text: text, selectedRange: range))
+        XCTAssertEqual(
+            render(edit, text),
+            "| a   | b   |\n| --- | --- |\n| one | ‸two |"
+        )
+    }
+
+    func testCommandReturnOutsideATableIsNil() {
+        let edit = TableEditing.commandReturn(
+            in: EditingContext(text: "plain", selectedRange: NSRange(location: 5, length: 0))
+        )
+        XCTAssertNil(edit)
+    }
 }
