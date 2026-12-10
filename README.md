@@ -359,7 +359,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 | Area | Flags |
 |------|--------|
-| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation` |
+| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
@@ -374,6 +374,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 - **`softTabs`** — when indent mode is tabs or detect-from-document, Tab inserts spaces (`style.tabWidth`) instead of a literal tab.
 - **`tabIndentsListItems`** (default on) — Tab / Shift-Tab and ⌘] / ⌘[ anywhere on a list item (or its indented continuation) indent or outdent that line instead of inserting a tab. Turn off if you want literal tabs inside list text.
 - **`listContinuation`** — Return continues list markers; indented body lines under a list keep their indent on Return. **⌘↩** runs that same end-of-line continuation, so a caret in the middle of `- buy milk` still adds a new `- ` item after the line. Blank or whitespace-only lines do **not** inherit indent (next line starts at column 0). Empty markers (`- `, `> `, `## `) clean up when `emptyItemCleanup` / `headerContinuation` are on.
+- **`tableEditing`** (default off) — Tab, Shift-Tab, and Return move through a table whose lines start and end with `|`. Tab moves to the next cell, and in the last cell adds a column. Shift-Tab moves to the previous cell. Return moves down the same column, skipping the alignment row. Return on the first pipe row inserts that alignment row. Return on the last row adds a row, and Return on an empty last row leaves the table. The table realigns when one of those keys leaves a cell. ⌘↩ in a row does what Return would do in that row's last cell. A sentence with pipes in the middle is left alone.
 
 ## Theming
 

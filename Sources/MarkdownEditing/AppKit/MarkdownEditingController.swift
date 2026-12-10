@@ -278,11 +278,19 @@ public final class MarkdownEditingController: NSObject {
 
     public func handleNewline() -> Bool {
         guard let context = context() else { return false }
+        if enabled(.tableEditing), let edit = TableEditing.newline(in: context) {
+            return apply(edit)
+        }
         return apply(NewlineBehavior.edit(in: context, options: newlineOptions()))
     }
 
     public func handleTab(backtab: Bool) -> Bool {
         guard let context = context() else { return false }
+
+        if enabled(.tableEditing),
+           let edit = TableEditing.tab(in: context, backtab: backtab) {
+            return apply(edit)
+        }
 
         if enabled(.tabMagicLink),
            let edit = MagicLinks.tabMagicLink(in: context, backtab: backtab) {
@@ -518,6 +526,9 @@ public final class MarkdownEditingController: NSObject {
         case .commandReturn:
             clearMultiCursor()
             guard let context = context() else { return false }
+            if enabled(.tableEditing), let edit = TableEditing.commandReturn(in: context) {
+                return apply(edit)
+            }
             return apply(NewlineBehavior.commandReturn(in: context, options: newlineOptions()))
         case .blankLineAbove:
             clearMultiCursor()

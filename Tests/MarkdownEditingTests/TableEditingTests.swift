@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import MarkdownEditing
 
@@ -321,5 +322,72 @@ final class TableEditingTests: XCTestCase {
             in: EditingContext(text: "plain", selectedRange: NSRange(location: 5, length: 0))
         )
         XCTAssertNil(edit)
+    }
+
+    @MainActor
+    private func controller(_ text: String, caret: Int, tableEditing: Bool) -> (MarkdownEditingController, NSTextView) {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        textView.string = text
+        textView.setSelectedRange(NSRange(location: caret, length: 0))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.tableEditing, enabled: tableEditing)
+        return (controller, textView)
+    }
+
+    @MainActor
+    func testFlagOffLeavesNewlineAndTabAlone() {
+        let (controller, textView) = controller(
+            "| a | b |\n| --- | --- |\n| one | two |",
+            caret: ("| a | b |\n| --- | --- |\n| one | two |" as NSString).length,
+            tableEditing: false
+        )
+        XCTAssertTrue(controller.handleNewline())
+        XCTAssertTrue(textView.string.hasSuffix("|     |     |"))
+
+        let (tabController, tabView) = self.controller("| a | b |", caret: 2, tableEditing: false)
+        tabController.configuration.set(.indentOutdent, enabled: false)
+        XCTAssertFalse(tabController.handleTab(backtab: false))
+        XCTAssertEqual(tabView.string, "| a | b |")
+    }
+
+    @MainActor
+    func testFlagOnHandlesNewlineAndTab() {
+        let (controller, textView) = controller("| a | b |", caret: 2, tableEditing: true)
+        XCTAssertTrue(controller.handleNewline())
+        XCTAssertTrue(textView.string.contains("| --- | --- |"))
+        XCTAssertGreaterThan(textView.string.components(separatedBy: "\n").count, 2)
+
+        let (tabController, tabView) = self.controller("| a | b |", caret: 2, tableEditing: true)
+        XCTAssertTrue(tabController.handleTab(backtab: false))
+        XCTAssertEqual(tabView.string, "| a | b |")
+        XCTAssertGreaterThan(tabView.selectedRange().location, 2)
+    }
+
+    @MainActor
+    func testShiftTabOnTheFirstCellDoesNotOutdent() {
+        let (controller, textView) = controller("  | a | b |", caret: 4, tableEditing: true)
+        controller.configuration.set(.indentOutdent, enabled: true)
+        XCTAssertTrue(controller.handleTab(backtab: true))
+        XCTAssertTrue(textView.string.hasPrefix("  |"))
+    }
+
+    @MainActor
+    func testInsertingACharacterDoesNotRealign() {
+        let (controller, textView) = controller("| a | b |", caret: 3, tableEditing: true)
+        XCTAssertFalse(controller.handleInsert("x"))
+        XCTAssertEqual(textView.string, "| a | b |")
+    }
+
+    @MainActor
+    func testFlagOnStillContinuesAList() {
+        let (controller, textView) = controller("- item", caret: 6, tableEditing: true)
+        XCTAssertTrue(controller.handleNewline())
+        XCTAssertEqual(textView.string, "- item\n- ")
+
+        let (tabController, tabView) = self.controller("- item", caret: 6, tableEditing: true)
+        XCTAssertTrue(tabController.handleTab(backtab: false))
+        XCTAssertTrue(tabView.string.contains("- item"))
+        XCTAssertNotEqual(tabView.string, "- item")
     }
 }
