@@ -34,6 +34,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.3] - 2026-12-09
+
+### Changed
+
+- **Syntax highlighting** draws inline code, fenced code, and fence lines in a monospaced font
+- Demo **Paper** is a light page in New York at 17 points, with gray headings, a centered measure, a gray selection, the Paper syntax theme, and paragraph focus
+- Demo **Hearth** editor theme and syntax theme are removed
+
+### New
+
+- **Focus** dim color can be set on the controller
+- Demo **Paper** syntax theme uses gray headings and terracotta links
+
+### Fixed
+
+- Choosing a **completion** inserts the closing `]` again
+- A **footnote definition** at the start of a line inserts `]: ` when its id is chosen
+- **Typewriter** mode keeps the host's side margins when the text inset changes
+
 ## [1.0.2] - 2026-12-09
 
 ### Changed
@@ -158,6 +177,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.3]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.3
 [1.0.2]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.2
 [1.0.1]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.1
 [1.0.0]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.0

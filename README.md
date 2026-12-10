@@ -160,7 +160,7 @@ Command-click calls `toggleMultiCursor(at:)` with a UTF-16 index. Column selecti
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ttscoff/swift-markdown-editing-plus.git", from: "1.0.2")
+    .package(url: "https://github.com/ttscoff/swift-markdown-editing-plus.git", from: "1.0.3")
 ]
 ```
 
