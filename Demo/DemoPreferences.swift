@@ -373,23 +373,25 @@ extension MarkdownEditingFeature {
             .multipleCursors,
             .characterPairing, .htmlTagClosing, .bracePairing, .highlightWrap, .strikethroughWrap,
             .codeFencePairing, .listContinuation, .emptyItemCleanup, .numberedListRenumber,
-            .blockquoteContinuation, .indentOutdent, .softTabs, .tabIndentsListItems,
+            .blockquoteContinuation, .blockquotePaste, .indentOutdent, .softTabs, .tabIndentsListItems,
             .headerContinuation, .tableRowContinuation, .tableEditing
         ]),
         ("Shortcuts / paste", [
-            .smartURLPaste, .smartListPaste, .imageDrop, .boldItalic, .listMarkerCycle, .headingLevel,
+            .smartURLPaste, .smartListPaste, .smartHTMLPaste, .imageDrop, .boldItalic, .listMarkerCycle, .headingLevel,
             .blockquoteLevel,
             .markdownLink, .htmlComment, .magicReferenceLink, .magicFootnote, .moveBlock, .semanticSelection
         ]),
         ("nvALT extras", [
-            .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion, .wikiCompletion
+            .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion,
+            .wikiCompletion, .wikiLinkPairing
         ]),
         ("Commands", [
             .criticMarkup, .cleanupLists, .cleanupParagraphs, .cleanupTables,
             .cleanupSmartTypography
         ]),
         ("Presentation", [
-            .syntaxHighlighting, .showInvisibles, .highlightGremlins, .lineNumbers
+            .syntaxHighlighting, .showInvisibles, .highlightGremlins, .lineNumbers,
+            .codeSpellingExclusion
         ])
     ]
 }

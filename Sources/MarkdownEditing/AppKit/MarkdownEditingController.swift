@@ -11,6 +11,7 @@ public final class MarkdownEditingController: NSObject {
             connectCaretDisplay()
             (textView as? MarkdownTextView)?.refreshCaretChrome()
             scheduleHighlight()
+            updateCodeSpellingExclusion()
         }
     }
 
@@ -38,6 +39,11 @@ public final class MarkdownEditingController: NSObject {
     /// Text-container inset to restore when typewriter mode turns off.
     private var typewriterBaseTextInset: NSSize?
     private var typewriterFrameObserver: NSObjectProtocol?
+    /// Host spelling settings captured the moment the caret enters code.
+    private var spellingHostPreferences: SpellingHostPreferences?
+    private var spellingSuppressedForCode = false
+    /// Markdown for a drop of files. Nil or blank keeps the image-drop default.
+    public var fileDropMarkdown: (([URL]) -> String?)?
 
     /// Syntax palette. Assign this, or load `MarkdownSyntaxHighlighter.Colors(themeFile:)`,
     /// to recolor headings, emphasis, code, links, quotes, lists, and fences.
@@ -254,12 +260,14 @@ public final class MarkdownEditingController: NSObject {
             enableStandardPairs: enabled(.characterPairing),
             enableBracePairing: enabled(.bracePairing),
             enableHighlightWrap: enabled(.highlightWrap),
-            enableStrikethroughWrap: enabled(.strikethroughWrap)
+            enableStrikethroughWrap: enabled(.strikethroughWrap),
+            enableWikiLinkPairing: enabled(.wikiLinkPairing)
         )
         guard options.enableStandardPairs
             || options.enableBracePairing
             || options.enableHighlightWrap
-            || options.enableStrikethroughWrap else {
+            || options.enableStrikethroughWrap
+            || options.enableWikiLinkPairing else {
             return false
         }
         return apply(CharacterPairing.edit(inserting: string, in: context, options: options))
@@ -323,16 +331,51 @@ public final class MarkdownEditingController: NSObject {
         if enabled(.smartURLPaste) {
             if isURL || clipboard.contains("://") {
                 if let edit = PasteBehavior.urlPaste(url: clipboard, in: context) {
-                    return apply(edit)
+                    return apply(quoting(edit, in: context))
                 }
             }
         }
         if enabled(.smartListPaste) {
             if let edit = PasteBehavior.listPaste(clipboard: clipboard, in: context) {
-                return apply(edit)
+                return apply(quoting(edit, in: context))
             }
         }
+        if enabled(.blockquotePaste),
+           let edit = PasteBehavior.blockquotePaste(clipboard: clipboard, in: context) {
+            return apply(edit)
+        }
         return false
+    }
+
+    /// Inserts Markdown converted from clipboard HTML. Inline-only HTML returns false.
+    public func handleHTMLPaste(_ html: String) -> Bool {
+        guard enabled(.smartHTMLPaste), let context = context() else { return false }
+        guard let markdown = HTMLPaste.markdown(
+            from: html,
+            bullet: context.style.unorderedBullet.rawValue
+        ) else { return false }
+        let end = context.selectedRange.location + (markdown as NSString).length
+        let edit = TextEdit(
+            range: context.selectedRange,
+            replacement: markdown,
+            selectedRange: NSRange(location: end, length: 0)
+        )
+        return apply(quoting(edit, in: context))
+    }
+
+    /// Prefixes later lines when a multi-line replacement lands on a blockquote.
+    private func quoting(_ edit: TextEdit, in context: EditingContext) -> TextEdit {
+        guard enabled(.blockquotePaste),
+              let quoted = PasteBehavior.blockquotePaste(clipboard: edit.replacement, in: context) else {
+            return edit
+        }
+        var result = edit
+        result.replacement = quoted.replacement
+        result.selectedRange = NSRange(
+            location: edit.range.location + (quoted.replacement as NSString).length,
+            length: 0
+        )
+        return result
     }
 
     /// False when `selector` is not a command here, or its feature is off.
@@ -732,7 +775,50 @@ public final class MarkdownEditingController: NSObject {
 
     /// Call when the text view's selection changes (click, arrows, etc.).
     /// Clears the expand/shrink ladder if the change didn't come from us.
+    private struct SpellingHostPreferences {
+        var correction: Bool
+        var continuous: Bool
+        var grammar: Bool
+        var quotes: Bool
+        var dashes: Bool
+        var replacement: Bool
+    }
+
+    /// Turns spelling and substitution off while the caret is in code, and puts them back outside it.
+    private func updateCodeSpellingExclusion() {
+        guard let textView else { return }
+        let suppress = enabled(.codeSpellingExclusion)
+            && CodeSpelling.contains(textView.selectedRange(), in: textView.string)
+        if suppress {
+            guard !spellingSuppressedForCode else { return }
+            spellingHostPreferences = SpellingHostPreferences(
+                correction: textView.isAutomaticSpellingCorrectionEnabled,
+                continuous: textView.isContinuousSpellCheckingEnabled,
+                grammar: textView.isGrammarCheckingEnabled,
+                quotes: textView.isAutomaticQuoteSubstitutionEnabled,
+                dashes: textView.isAutomaticDashSubstitutionEnabled,
+                replacement: textView.isAutomaticTextReplacementEnabled
+            )
+            textView.isAutomaticSpellingCorrectionEnabled = false
+            textView.isContinuousSpellCheckingEnabled = false
+            textView.isGrammarCheckingEnabled = false
+            textView.isAutomaticQuoteSubstitutionEnabled = false
+            textView.isAutomaticDashSubstitutionEnabled = false
+            textView.isAutomaticTextReplacementEnabled = false
+            spellingSuppressedForCode = true
+        } else if spellingSuppressedForCode, let saved = spellingHostPreferences {
+            textView.isAutomaticSpellingCorrectionEnabled = saved.correction
+            textView.isContinuousSpellCheckingEnabled = saved.continuous
+            textView.isGrammarCheckingEnabled = saved.grammar
+            textView.isAutomaticQuoteSubstitutionEnabled = saved.quotes
+            textView.isAutomaticDashSubstitutionEnabled = saved.dashes
+            textView.isAutomaticTextReplacementEnabled = saved.replacement
+            spellingSuppressedForCode = false
+        }
+    }
+
     public func selectionChanged() {
+        updateCodeSpellingExclusion()
         noteExternalMultiCursorChange()
         guard let textView else { return }
         let current = textView.selectedRange()

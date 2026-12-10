@@ -156,6 +156,58 @@ final class SyntaxThemeTests: XCTestCase {
         XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
     }
 
+    /// A second paint must not touch the storage. Rewriting the base font on
+    /// every keystroke shrinks headings and then grows them back, and the page
+    /// jumps at the bottom.
+    @MainActor
+    func testSecondRefreshDoesNotEditStorage() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 240))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "# Hello\n\nBody text stays put.\n"
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        let heading = (textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize
+        XCTAssertEqual(heading ?? 0, prose.pointSize * 1.75, accuracy: 0.05)
+
+        var edits = 0
+        let token = NotificationCenter.default.addObserver(
+            forName: NSTextStorage.didProcessEditingNotification,
+            object: textView.textStorage,
+            queue: nil
+        ) { _ in
+            edits += 1
+        }
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+        NotificationCenter.default.removeObserver(token)
+
+        XCTAssertEqual(edits, 0)
+        let again = (textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize
+        XCTAssertEqual(again ?? 0, heading ?? -1, accuracy: 0.01)
+        let body = (textView.string as NSString).range(of: "Body")
+        let bodySize = (textView.textStorage?.attribute(.font, at: body.location, effectiveRange: nil) as? NSFont)?.pointSize
+        XCTAssertEqual(bodySize ?? 0, prose.pointSize, accuracy: 0.05)
+    }
+
+    @MainActor
+    func testRemovingAHeadingMarkerReturnsTheBodyFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 200))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "# Hello\n"
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        textView.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 2), with: "")
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        let size = (textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize
+        XCTAssertEqual(size ?? 0, prose.pointSize, accuracy: 0.05)
+    }
+
     private func isMonospaced(_ value: Any?) -> Bool {
         guard let font = value as? NSFont else { return false }
         return font.fontDescriptor.symbolicTraits.contains(.monoSpace)

@@ -17,6 +17,16 @@ public enum MarkdownSyntaxSpans {
         case fence
         /// HTML comment, markers and text together.
         case comment
+        /// `~~struck~~`, markers and text.
+        case strikethrough
+        /// `==highlight==`, markers and text.
+        case highlight
+        /// `[[wiki link]]`, brackets and title.
+        case wikiLink
+        /// A thematic break on its own line (`---`, `***`, `___`).
+        case thematicBreak
+        /// A pipe in a table row.
+        case table
     }
 
     public struct Span: Equatable, Sendable {
@@ -33,6 +43,7 @@ public enum MarkdownSyntaxSpans {
         var result: [Span] = []
         let fenceRanges = matchedFenceRanges(in: text)
         let comments = htmlCommentRanges(in: text, fenceBodies: fenceRanges.body)
+        let inlineCode = inlineCodeRanges(in: text)
 
         func inFenceBody(_ range: NSRange) -> Bool {
             fenceRanges.body.contains { NSIntersectionRange($0, range).length > 0 }
@@ -40,6 +51,10 @@ public enum MarkdownSyntaxSpans {
 
         func emit(_ range: NSRange, kind: Kind) {
             guard !inFenceBody(range) else { return }
+            if inlineCode.contains(where: { NSIntersectionRange($0, range).length > 0 }),
+               kind != .code, kind != .fence {
+                return
+            }
             for piece in subtracting(comments, from: range) where piece.length > 0 {
                 result.append(Span(range: piece, kind: kind))
             }
@@ -98,6 +113,18 @@ public enum MarkdownSyntaxSpans {
             emit(range, kind: .link)
         }
 
+        append(pattern: #"~~[^~\n]+~~"#, kind: .strikethrough)
+        append(pattern: #"==[^=\n]+=="#, kind: .highlight)
+        append(pattern: #"\[\[[^\]\n]+\]\]"#, kind: .wikiLink)
+        append(
+            pattern: #"^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$"#,
+            kind: .thematicBreak,
+            options: .anchorsMatchLines
+        )
+        for range in tablePipeRanges(in: text) {
+            emit(range, kind: .table)
+        }
+
         for range in fenceRanges.lines {
             result.append(Span(range: range, kind: .fence))
         }
@@ -153,6 +180,26 @@ public enum MarkdownSyntaxSpans {
                 )
                 if code.contains(where: { NSIntersectionRange($0, range).length > 0 }) { continue }
                 ranges.append(range)
+            }
+        }
+        return ranges
+    }
+
+    /// Pipes on a line that opens and closes with `|`.
+    private static func tablePipeRanges(in text: String) -> [NSRange] {
+        let ns = text as NSString
+        var ranges: [NSRange] = []
+        LineHelpers.enumerateLines(in: text) { line in
+            let trimmed = line.content.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("|"), trimmed.hasSuffix("|"), trimmed.count >= 2 else { return }
+            var index = line.contentRange.location
+            let end = NSMaxRange(line.contentRange)
+            while index < end {
+                if ns.character(atUTF16Offset: index) == "|",
+                   index == line.contentRange.location || ns.character(atUTF16Offset: index - 1) != "\\" {
+                    ranges.append(NSRange(location: index, length: 1))
+                }
+                index += 1
             }
         }
         return ranges
@@ -256,6 +303,16 @@ public final class MarkdownSyntaxHighlighter {
         public var fence: NSColor
         /// HTML comments, markers and text. Defaults to a light gray.
         public var comment: NSColor
+        /// `~~struck~~` markers and text.
+        public var strikethrough: NSColor
+        /// `==highlight==` markers and text.
+        public var highlight: NSColor
+        /// `[[wiki link]]` brackets and title.
+        public var wiki: NSColor
+        /// A thematic break.
+        public var rule: NSColor
+        /// Table-row pipes.
+        public var table: NSColor
 
         public static let `default` = Colors(
             heading: .systemBlue,
@@ -277,7 +334,12 @@ public final class MarkdownSyntaxHighlighter {
             fence: NSColor,
             bold: NSColor? = nil,
             italic: NSColor? = nil,
-            comment: NSColor? = nil
+            comment: NSColor? = nil,
+            strikethrough: NSColor? = nil,
+            highlight: NSColor? = nil,
+            wiki: NSColor? = nil,
+            rule: NSColor? = nil,
+            table: NSColor? = nil
         ) {
             self.heading = heading
             self.emphasis = emphasis
@@ -289,6 +351,11 @@ public final class MarkdownSyntaxHighlighter {
             self.list = list
             self.fence = fence
             self.comment = comment ?? .tertiaryLabelColor
+            self.strikethrough = strikethrough ?? .secondaryLabelColor
+            self.highlight = highlight ?? .systemYellow
+            self.wiki = wiki ?? .systemIndigo
+            self.rule = rule ?? .tertiaryLabelColor
+            self.table = table ?? .secondaryLabelColor
         }
     }
 
@@ -317,8 +384,12 @@ public final class MarkdownSyntaxHighlighter {
         let ns = text as NSString
         let full = NSRange(location: 0, length: ns.length)
         removeTemporaryStyle(from: layoutManager, range: full)
-        restorePlainFont(in: textView, fullRange: full)
-        guard ns.length > 0, ns.length <= limit else { return }
+        guard ns.length > 0, ns.length <= limit else {
+            // Too long to paint: drop presentation fonts so a stale heading size
+            // cannot keep a shorter layout than the plain text.
+            restorePlainFont(in: textView, fullRange: full)
+            return
+        }
 
         let spans = MarkdownSyntaxSpans.spans(in: text)
         let base = resolvedBaseFont(for: textView)
@@ -356,8 +427,12 @@ public final class MarkdownSyntaxHighlighter {
                 textView.importsGraphics = false
                 textView.usesFontPanel = false
             }
-            applyPresentationFonts(in: textView, fullRange: full, base: base, spans: spans)
         }
+        // Rewrite a font run only when it differs. Assigning the base font to the
+        // whole storage, then putting heading sizes back, lays the document out
+        // twice per keystroke. Headings shrink and grow, the text view changes
+        // height, and a caret at the bottom of the page jumps with it.
+        syncPresentationFonts(in: textView, fullRange: full, base: base, spans: spans)
     }
 
     private func color(for kind: MarkdownSyntaxSpans.Kind) -> NSColor? {
@@ -372,6 +447,11 @@ public final class MarkdownSyntaxHighlighter {
         case .link: return colors.link
         case .fence: return colors.fence
         case .comment: return colors.comment
+        case .strikethrough: return colors.strikethrough
+        case .highlight: return colors.highlight
+        case .wikiLink: return colors.wiki
+        case .thematicBreak: return colors.rule
+        case .table: return colors.table
         }
     }
 
@@ -398,43 +478,119 @@ public final class MarkdownSyntaxHighlighter {
         textView.font = plain
     }
 
-    private func applyPresentationFonts(
+    private struct FontRun {
+        var range: NSRange
+        var font: NSFont
+    }
+
+    /// Final font for every character: base, then heading sizes, then code faces.
+    private func presentationFontRuns(
+        fullRange: NSRange,
+        base: NSFont,
+        spans: [MarkdownSyntaxSpans.Span]
+    ) -> [FontRun] {
+        var runs = [FontRun(range: fullRange, font: base)]
+        if scaleHeadingFonts {
+            for span in spans {
+                guard case .heading(let level) = span.kind else { continue }
+                let size = base.pointSize * Self.headingScale(level)
+                let font = NSFontManager.shared.convert(base, toSize: size)
+                overlay(font: font, range: span.range, on: &runs)
+            }
+        }
+        for span in spans where Self.usesCodeFont(span) {
+            let size = runs.first(where: { NSLocationInRange(span.range.location, $0.range) })?.font.pointSize
+                ?? base.pointSize
+            overlay(font: Self.codeFont(matching: base, size: size), range: span.range, on: &runs)
+        }
+        return runs
+    }
+
+    private func overlay(font: NSFont, range: NSRange, on runs: inout [FontRun]) {
+        guard range.length > 0 else { return }
+        var next: [FontRun] = []
+        next.reserveCapacity(runs.count + 2)
+        for run in runs {
+            let overlap = NSIntersectionRange(run.range, range)
+            if overlap.length == 0 {
+                next.append(run)
+                continue
+            }
+            let runEnd = NSMaxRange(run.range)
+            if overlap.location > run.range.location {
+                next.append(FontRun(
+                    range: NSRange(location: run.range.location, length: overlap.location - run.range.location),
+                    font: run.font
+                ))
+            }
+            next.append(FontRun(range: overlap, font: font))
+            let overlapEnd = NSMaxRange(overlap)
+            if overlapEnd < runEnd {
+                next.append(FontRun(
+                    range: NSRange(location: overlapEnd, length: runEnd - overlapEnd),
+                    font: run.font
+                ))
+            }
+        }
+        runs = next
+    }
+
+    private static func fontsMatch(_ current: NSFont?, _ desired: NSFont) -> Bool {
+        guard let current else { return false }
+        return current.fontName == desired.fontName
+            && abs(current.pointSize - desired.pointSize) < 0.01
+    }
+
+    /// Applies heading and code faces, and puts every other run back on `base`.
+    /// Does nothing to the storage when those faces are already in place, and
+    /// never assigns `textView.font` (that wipes every run back to one size).
+    private func syncPresentationFonts(
         in textView: NSTextView,
         fullRange: NSRange,
         base: NSFont,
         spans: [MarkdownSyntaxSpans.Span]
     ) {
+        var typing = textView.typingAttributes
+        typing[.font] = base
+        textView.typingAttributes = typing
         guard fullRange.length > 0, let storage = textView.textStorage else { return }
+
+        let runs = presentationFontRuns(fullRange: fullRange, base: base, spans: spans)
+        var fontEdits: [(NSRange, NSFont)] = []
+        for run in runs where run.range.length > 0 && NSMaxRange(run.range) <= storage.length {
+            storage.enumerateAttribute(.font, in: run.range, options: []) { value, subrange, _ in
+                if !Self.fontsMatch(value as? NSFont, run.font) {
+                    fontEdits.append((subrange, run.font))
+                }
+            }
+        }
+        var clears: [(NSAttributedString.Key, NSRange)] = []
+        for key in [NSAttributedString.Key.obliqueness, NSAttributedString.Key.strokeWidth] {
+            storage.enumerateAttribute(key, in: fullRange, options: []) { value, subrange, _ in
+                if value != nil {
+                    clears.append((key, subrange))
+                }
+            }
+        }
+        guard !fontEdits.isEmpty || !clears.isEmpty else { return }
+
         let undo = textView.undoManager
         undo?.disableUndoRegistration()
         storage.beginEditing()
-        if scaleHeadingFonts {
-            for span in spans {
-                guard case .heading(let level) = span.kind else { continue }
-                let size = base.pointSize * Self.headingScale(level)
-                let sized = NSFontManager.shared.convert(base, toSize: size)
-                storage.addAttribute(.font, value: sized, range: span.range)
-            }
+        for (range, font) in fontEdits {
+            storage.addAttribute(.font, value: font, range: range)
         }
-        for span in spans where Self.usesCodeFont(span) {
-            let size = (storage.attribute(.font, at: span.range.location, effectiveRange: nil) as? NSFont)?.pointSize
-                ?? base.pointSize
-            storage.addAttribute(.font, value: Self.codeFont(matching: base, size: size), range: span.range)
+        for (key, range) in clears {
+            storage.removeAttribute(key, range: range)
         }
         storage.endEditing()
         undo?.enableUndoRegistration()
 
-        if let layoutManager = textView.layoutManager {
-            layoutManager.invalidateLayout(forCharacterRange: fullRange, actualCharacterRange: nil)
-            layoutManager.invalidateDisplay(forCharacterRange: fullRange)
+        guard !fontEdits.isEmpty, let layoutManager = textView.layoutManager else { return }
+        for (range, _) in fontEdits {
+            layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            layoutManager.invalidateDisplay(forCharacterRange: range)
         }
-
-        // Keep typing face on the theme base. Do NOT assign `textView.font` here —
-        // even with isRichText == true, that resets every run to the base size
-        // (verified on macOS: storage heading sizes are wiped).
-        var typing = textView.typingAttributes
-        typing[.font] = base
-        textView.typingAttributes = typing
     }
 
     /// Inline code, fenced bodies, and the fence lines themselves.
@@ -442,7 +598,8 @@ public final class MarkdownSyntaxHighlighter {
         switch span.kind {
         case .code, .fence:
             return true
-        case .heading, .quote, .list, .emphasis, .bold, .italic, .link, .comment:
+        case .heading, .quote, .list, .emphasis, .bold, .italic, .link, .comment,
+             .strikethrough, .highlight, .wikiLink, .thematicBreak, .table:
             return false
         }
     }

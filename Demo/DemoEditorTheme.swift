@@ -87,9 +87,14 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
     }
 
     /// Applies that inset. Typewriter mode keeps the width and its own vertical padding.
+    ///
+    /// The width is the scroll view’s own bounds, not `contentSize`. `contentSize`
+    /// narrows when the vertical scroller appears. Paper would then shrink the
+    /// side inset, reflow the column, and change the document height, which shows
+    /// or hides the scroller again. That loop is the jitter at the end of a page.
     @MainActor
     func applyMeasure(to textView: NSTextView, scrollView: NSScrollView) {
-        let width = scrollView.contentSize.width
+        let width = scrollView.bounds.width
         guard width > 1 else { return }
         let inset = textContainerInset(contentWidth: width)
         let current = textView.textContainerInset

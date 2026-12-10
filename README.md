@@ -359,13 +359,19 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 | Area | Flags |
 |------|--------|
-| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing` |
-| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
+| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `blockquotePaste`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing`, `wikiLinkPairing` |
+| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `smartHTMLPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
-| Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers` |
+| Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, `codeSpellingExclusion` |
 
-**`imageDrop`** (default on) inserts `![name](path)` when an image file is dropped. Set `textView.markdownController.documentURL` to the open file so the path is relative to that folder. An unsaved document, or a file on another volume, gets an absolute path.
+**`imageDrop`** (default on) inserts `![name](path)` when an image file is dropped. Set `textView.markdownController.documentURL` to the open file so the path is relative to that folder. An unsaved document, or a file on another volume, gets an absolute path. A host that wants other files (or its own image markup) sets `fileDropMarkdown`. Returning nil or blank keeps the image default. The callback also accepts a drop when `imageDrop` is off.
+
+```swift
+textView.markdownController.fileDropMarkdown = { urls in
+    urls.map { "[\($0.lastPathComponent)](\($0.lastPathComponent))" }.joined(separator: "\n")
+}
+```
 
 ### Typing notes
 
@@ -374,6 +380,10 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 - **`softTabs`** — when indent mode is tabs or detect-from-document, Tab inserts spaces (`style.tabWidth`) instead of a literal tab.
 - **`tabIndentsListItems`** (default on) — Tab / Shift-Tab and ⌘] / ⌘[ anywhere on a list item (or its indented continuation) indent or outdent that line instead of inserting a tab. Turn off if you want literal tabs inside list text.
 - **`listContinuation`** — Return continues list markers; indented body lines under a list keep their indent on Return. **⌘↩** runs that same end-of-line continuation, so a caret in the middle of `- buy milk` still adds a new `- ` item after the line. Blank or whitespace-only lines do **not** inherit indent (next line starts at column 0). Empty markers (`- `, `> `, `## `) clean up when `emptyItemCleanup` / `headerContinuation` are on.
+- **`blockquotePaste`** (default on) — a multi-line paste on a blockquote line keeps that line's `>` prefix on every line after the first. A single-line paste is unchanged. Off, the paste is left to the other paste handlers.
+- **`smartHTMLPaste`** (default on) — clipboard HTML that contains a heading, list, quote, code block, table, or horizontal rule is inserted as Markdown. A bold word or a plain paragraph stays the plain-text paste. The list bullet follows `style.unorderedBullet`.
+- **`wikiLinkPairing`** (default on) — typing a second `[` produces `[[]]` and leaves the caret between the pairs, including when the first `[` already inserted a closer. Off, the second `[` is a normal character.
+- **`codeSpellingExclusion`** (default on) — while the caret is in inline code or a fenced block (including an unclosed fence), continuous spell checking, grammar, autocorrect, and quote and dash substitution turn off. They return to whatever the text view had when the caret leaves the code. Underlines are also suppressed inside those ranges.
 - **`tableEditing`** (default off) — Tab, Shift-Tab, and Return move through a table whose lines start and end with `|`. Tab moves to the next cell, and in the last cell adds a column. Shift-Tab moves to the previous cell. Return moves down the same column, skipping the alignment row. Return on the first pipe row inserts that alignment row. Return on the last row adds a row, and Return on an empty last row leaves the table. The table realigns when one of those keys leaves a cell. ⌘↩ in a row does what Return would do in that row's last cell. A sentence with pipes in the middle is left alone.
 
 ## Theming
@@ -396,6 +406,11 @@ A theme file is a JSON object. Keys you leave out keep the built-in default. Unk
 | `list` | List markers | `systemOrange` |
 | `fence` | Opening and closing fence lines, in a monospaced font | `systemBrown` |
 | `comment` | HTML comments, markers and text | `tertiaryLabelColor` |
+| `strikethrough` | `~~struck~~`, markers and text | `secondaryLabelColor` |
+| `highlight` | `==highlight==`, markers and text | `systemYellow` |
+| `wiki` | `[[wiki link]]`, brackets and title | `systemIndigo` |
+| `rule` | A thematic break on its own line (`---`, `***`, `___`) | `tertiaryLabelColor` |
+| `table` | Pipes in a table row | `secondaryLabelColor` |
 
 Each value is a hex color or a system color name. Hex is fixed sRGB: `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`. The leading `#` is optional. Names follow light and dark mode:
 
@@ -412,7 +427,12 @@ Each value is a hex color or a system color name. Hex is fixed sRGB: `#RGB`, `#R
   "quote": "secondaryLabelColor",
   "list": "systemOrange",
   "fence": "#8B5E3C",
-  "comment": "tertiaryLabelColor"
+  "comment": "tertiaryLabelColor",
+  "strikethrough": "secondaryLabelColor",
+  "highlight": "systemYellow",
+  "wiki": "systemIndigo",
+  "rule": "tertiaryLabelColor",
+  "table": "secondaryLabelColor"
 }
 ```
 
@@ -451,7 +471,7 @@ The demo ships four files in `Demo/SyntaxThemes/` and switches them from **Setti
 | Ink | `ink.json` | Navy headings, burgundy code |
 | Signal | `signal.json` | Red headings, green code, blue links |
 
-Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern) sets the font, background, body text, and line height, then the syntax theme paints on top. Choosing **Paper** also selects the Paper syntax theme and turns on paragraph focus. Its page is light gray `#f7f7f7`, the face is the system serif at 17 points, headings are gray, and the line measure stays near 680 points.
+Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern) sets the font, background, body text, and line height, then the syntax theme paints on top. Choosing **Paper** also selects the Paper syntax theme and turns on paragraph focus. Its page is light gray `#f7f7f7`, the face is the system serif at 17 points, headings are gray, and the line measure stays near 680 points. That width follows the window, not the space left beside the scroller, so the column width stays put when the scroller appears. Typing on a line that is already on screen does not scroll the page.
 
 ### Page appearance
 
@@ -467,7 +487,7 @@ textView.markdown.presentationBaseFont = font
 
 `Demo/DemoEditorTheme.swift` is the sample: Paper, Mono, and Modern set the font, background, body text, and line height, then the syntax theme paints on top. Paper also sets a dim color for focus, a soft selection, and a centered measure.
 
-Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font, and inline code, fenced code, and the fence lines use a monospaced face at that same size. A theme that is already monospaced keeps its family. This needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
+Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font, and inline code, fenced code, and the fence lines use a monospaced face at that same size. A later refresh leaves those font runs alone when they already match, so typing does not reflow the page. A theme that is already monospaced keeps its family. This needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
 
 Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar. `focusDimColor` is the gray used for everything outside the focused sentence or paragraph.
 
@@ -480,6 +500,30 @@ Reimplemented from public behavior and written specs — **not** copied from GPL
 - **nvUltra / SmartText public API** — table and header newline, critic-markup wrap/accept/reject, cleanup commands
 
 Not included: live preview, Markdown processors, `nvalt://` wiki link attributes, find-bar UI, or change-tracking as document storage. Syntax colors load from JSON. Font, background, and line height stay with the host.
+
+### SwiftMarkdownEngine
+
+[SwiftMarkdownEngine](https://github.com/werk-42/swift-markdown-engine) is the editor inside [Nodes](https://nodes-web.com/). It is a different kind of library: TextKit 2, SwiftUI-hosted, macOS 14+, and it styles by shrinking markers and drawing images, math, and tables in place. This package keeps the Markdown source visible and adds typing behavior to an `NSTextView` the host already owns (macOS 13+). The rows below are behavior this package leaves to that engine. None of its sources are linked or copied. Typing that fits a source editor is in this package instead: HTML block paste, quote-aware multi-line paste, `[[` pairing, spelling quieted inside code, source colors for strikethrough, highlight, wiki links, rules, and table pipes, and a host callback for non-image file drops.
+
+Already covered here, so they are not gaps: list and quote continuation, indent and outdent, task checkboxes (click the source `[ ]`), character pairing, bold and italic, source-level tables (Return adds a row, cleanup aligns columns), wiki title completion, typewriter scrolling, and dropping an image file in as `![name](path)`.
+
+| Engine feature | What SwiftMarkdownEngine does | Missing here |
+| --- | --- | --- |
+| Live styling | Markers stay in the text but render at a tiny size until the caret is inside them. Nested emphasis composes fonts. | Source stays full size. Syntax colors paint headings, emphasis, code, links, quotes, lists, fences, comments, strikethrough, highlight, wiki links, rules, and table pipes. Markers are never hidden. |
+| TextKit 2 | Custom layout manager and fragments. | Stays on the text view's existing text system so a host subclass keeps working. |
+| SwiftUI host chrome | `NativeTextViewWrapper`, a scroll-away header, content-sized height, and undo scoped per document. | AppKit text view. The host owns the window, scroll view, and documents. The demo is AppKit. |
+| Rendered images | `![[Name]]` and `![alt](url)` draw as images. A corner grip writes a width into the embed text. | An image drop inserts Markdown. The picture is not drawn, and there is no resize grip. |
+| LaTeX | Block `$$` and inline `$` render through SwiftMath, a separate product. Typing inside a formula keeps it on its own line. | Math is ordinary text. No renderer, and no rewrite that forces `$$` onto its own line. |
+| Code-block chrome | highlight.js (JavaScriptCore, separate product) colors tokens inside a fence, with a background fill and a copy button. | A fence and its body share one color and a monospace face. No language lexer and no copy button. |
+| Rendered tables | A table draws as a grid. A wide table breaks out of the reading column. Return inside a cell inserts `<br>`. | Tables stay source rows. Return continues the row. Cleanup pads columns. No drawn grid and no in-cell `<br>`. |
+| Reading column | Fixed-width centered column as a layout mode, with overlay tables. | The Paper demo theme centers a measure. The text view does not grow overlay tables past that measure. |
+| Wiki-link identity | Storage keeps a name and an id. Display shows the name only. A resolver supplies the id. ⌘↩ confirms and opens the link. | `[[` completes titles the host supplies. Brackets and any id the user typed stay visible. No hidden id attribute and no open-on-confirm. |
+| Directives | Named calls such as `@font(size: 18){text}` and `@pagebreak`, with argument completion. Unregistered names stay literal. | No directive grammar. `@` is ordinary text. |
+| Styled extensions | Opt-in `==highlight==`, `~~strikethrough~~`, and `::: … :::` containers, with the same marker shrinking and HTML copy as built-ins. | A selection can be wrapped in `==` or `~~` when those flags are on, and syntax colors can paint those spans. The markers stay full size. No `:::` container and no extension registry. |
+| Writing Tools workarounds | Ends an Apple Writing Tools session on document switch and on undo, because their container layout misplaces the overlay. | A normal text view gets Writing Tools from AppKit. Those workarounds are not ported. |
+| Rendered hit testing | Custom find highlighting, copy that round-trips hidden ids, click remapping, and caret drawing around images and shrunk markers. | AppKit find, copy, and hit testing. Copied text is the source. |
+| Live arrows | Typing `->` or `<-` outside code becomes `→` or `←`. | Cleanup goes the other way: curly quotes, dashes, and ellipses become straight Markdown. Arrows are not substituted while typing. |
+| Bottom overscroll | Extra slack under the last line so the caret is not glued to the viewport edge. | Typewriter mode already pads and pins the caret line. There is no second overscroll mode. |
 
 ## Contributing
 

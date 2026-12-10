@@ -78,6 +78,26 @@ public enum PasteBehavior {
         return false
     }
 
+    /// On a blockquote line, every pasted line after the first keeps that line's `>` prefix.
+    /// A single-line paste, or a caret that is not on a quote, returns nil.
+    public static func blockquotePaste(clipboard: String, in context: EditingContext) -> TextEdit? {
+        guard clipboard.contains("\n") else { return nil }
+        let line = LineHelpers.line(in: context.text, containing: context.selectedRange.location)
+        guard let quote = LineHelpers.blockquotePrefix(of: line.content) else { return nil }
+        var lines = clipboard.components(separatedBy: "\n")
+        guard lines.count > 1 else { return nil }
+        for index in 1..<lines.count {
+            lines[index] = quote.prefix + lines[index]
+        }
+        let replacement = lines.joined(separator: "\n")
+        let end = context.selectedRange.location + (replacement as NSString).length
+        return TextEdit(
+            range: context.selectedRange,
+            replacement: replacement,
+            selectedRange: NSRange(location: end, length: 0)
+        )
+    }
+
     public static func listPaste(clipboard: String, in context: EditingContext) -> TextEdit? {
         let lines = clipboard.components(separatedBy: .newlines)
         guard !lines.isEmpty else { return nil }

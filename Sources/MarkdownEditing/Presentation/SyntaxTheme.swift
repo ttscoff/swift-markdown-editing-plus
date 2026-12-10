@@ -56,6 +56,11 @@ extension MarkdownSyntaxHighlighter.Colors {
         try paint("list", into: &colors.list)
         try paint("fence", into: &colors.fence)
         try paint("comment", into: &colors.comment)
+        try paint("strikethrough", into: &colors.strikethrough)
+        try paint("highlight", into: &colors.highlight)
+        try paint("wiki", into: &colors.wiki)
+        try paint("rule", into: &colors.rule)
+        try paint("table", into: &colors.table)
         self = colors
     }
 

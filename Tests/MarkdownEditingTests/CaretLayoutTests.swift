@@ -23,6 +23,54 @@ final class CaretLayoutTests: XCTestCase {
         XCTAssertGreaterThan(layout?.spaceWidth ?? 0, 0)
     }
 
+    func testVisibleCaretAtTheBottomDoesNotScroll() {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 240))
+        let textView = MarkdownTextView(frame: .zero)
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(
+            width: CGFloat.greatestFiniteMagnitude,
+            height: CGFloat.greatestFiniteMagnitude
+        )
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        textView.textContainer?.containerSize = NSSize(width: 420, height: CGFloat.greatestFiniteMagnitude)
+        textView.textContainerInset = NSSize(width: 64, height: 48)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineHeightMultiple = 1.62
+        textView.defaultParagraphStyle = paragraph
+        textView.font = NSFont.systemFont(ofSize: 17)
+        textView.string = String(repeating: "The quick brown fox keeps typing at the end.\n", count: 40)
+        if let storage = textView.textStorage, storage.length > 0 {
+            storage.addAttribute(
+                .paragraphStyle,
+                value: paragraph,
+                range: NSRange(location: 0, length: storage.length)
+            )
+        }
+        scroll.documentView = textView
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 240),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = scroll
+        window.layoutIfNeeded()
+        textView.layoutSubtreeIfNeeded()
+
+        let length = (textView.string as NSString).length
+        let caret = NSRange(location: length, length: 0)
+        textView.setSelectedRange(caret)
+        textView.scrollRangeToVisible(caret)
+        textView.layoutSubtreeIfNeeded()
+        let origin = scroll.contentView.bounds.origin
+        textView.scrollRangeToVisible(caret)
+        XCTAssertEqual(scroll.contentView.bounds.origin.y, origin.y, accuracy: 0.5)
+        XCTAssertEqual(scroll.contentView.bounds.origin.x, origin.x, accuracy: 0.5)
+    }
+
     func testCaretAtEndOfDocumentHasNoNextInsertion() {
         let harness = MultiCursorHarness("ab")
         harness.textView.layoutSubtreeIfNeeded()

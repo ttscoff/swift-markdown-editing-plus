@@ -13,6 +13,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case emptyItemCleanup
     case numberedListRenumber
     case blockquoteContinuation
+    /// A multi-line paste on a blockquote line keeps that line's `>` prefix.
+    case blockquotePaste
     case indentOutdent
     case softTabs
     /// Tab / Shift-Tab on a list item indents or outdents the item instead of inserting a tab.
@@ -25,6 +27,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     // Clipboard and shortcuts
     case smartURLPaste
     case smartListPaste
+    /// Clipboard HTML with block structure pastes as Markdown. Inline-only HTML stays plain text.
+    case smartHTMLPaste
     /// Dropping an image file inserts `![name](path)`.
     case imageDrop
     case boldItalic
@@ -45,6 +49,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case referenceCompletion
     case footnoteCompletion
     case wikiCompletion
+    /// Typing `[[` inserts the closing pair and leaves the caret between them.
+    case wikiLinkPairing
 
     // Commands
     case criticMarkup
@@ -58,6 +64,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case showInvisibles
     case highlightGremlins
     case lineNumbers
+    /// Spelling, grammar, and quote substitution stay off inside inline code and fenced code.
+    case codeSpellingExclusion
 }
 
 extension MarkdownEditingFeature {
@@ -71,10 +79,12 @@ extension MarkdownEditingFeature {
              .emptyItemCleanup,
              .numberedListRenumber,
              .blockquoteContinuation,
+             .blockquotePaste,
              .indentOutdent,
              .tabIndentsListItems,
              .smartURLPaste,
              .smartListPaste,
+             .smartHTMLPaste,
              .imageDrop,
              .boldItalic,
              .listMarkerCycle,
@@ -91,6 +101,7 @@ extension MarkdownEditingFeature {
              .tabMagicLink,
              .referenceCompletion,
              .footnoteCompletion,
+             .wikiLinkPairing,
              .criticMarkup,
              .cleanupLists,
              .cleanupParagraphs,
@@ -98,7 +109,8 @@ extension MarkdownEditingFeature {
              .cleanupSmartTypography,
              .headerContinuation,
              .tableRowContinuation,
-             .multipleCursors:
+             .multipleCursors,
+             .codeSpellingExclusion:
             return true
         case .bracePairing,
              .highlightWrap,

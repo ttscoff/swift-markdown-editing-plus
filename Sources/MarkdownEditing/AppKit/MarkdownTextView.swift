@@ -198,6 +198,49 @@ open class MarkdownTextView: NSTextView {
         scheduleLinkCompletionIfNeeded()
     }
 
+    /// Scroll only when the caret line is actually off screen.
+    ///
+    /// AppKit's implementation asks for a rect padded by `textContainerInset`.
+    /// Paper's inset is tall, and the caret at the end of the page is already
+    /// inside the clip view, so each character scrolls down and then clamps
+    /// back. A line that is already fully visible stays where it is.
+    open override func scrollRangeToVisible(_ range: NSRange) {
+        if selectionIsAlreadyVisible(range) {
+            return
+        }
+        super.scrollRangeToVisible(range)
+    }
+
+    private func selectionIsAlreadyVisible(_ range: NSRange) -> Bool {
+        guard let clip = enclosingScrollView?.contentView else { return false }
+        guard clip.bounds.height > 1, clip.bounds.width > 1 else { return false }
+        guard let layoutManager, let textContainer else { return false }
+        layoutManager.ensureLayout(for: textContainer)
+        let origin = textContainerOrigin
+        var docRect = caretLineFragment(at: range.location, layoutManager: layoutManager)
+            .offsetBy(dx: origin.x, dy: origin.y)
+        guard docRect.height > 0 else { return false }
+        if range.length > 0 {
+            let length = (string as NSString).length
+            let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
+            if safe.length > 0 {
+                let glyphs = layoutManager.glyphRange(forCharacterRange: safe, actualCharacterRange: nil)
+                docRect = layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer)
+                    .offsetBy(dx: origin.x, dy: origin.y)
+            }
+        }
+        guard docRect.height > 0 else { return false }
+        let visible = convert(clip.bounds, from: clip)
+        let slop: CGFloat = 1
+        guard docRect.minY >= visible.minY - slop, docRect.maxY <= visible.maxY + slop else {
+            return false
+        }
+        if range.length == 0, let caret = caretRect(at: range.location) {
+            return caret.minX >= visible.minX - slop && caret.maxX <= visible.maxX + slop
+        }
+        return docRect.minX >= visible.minX - slop && docRect.maxX <= visible.maxX + slop
+    }
+
     open override func deleteBackward(_ sender: Any?) {
         // A deletion must win over a completion that has not run yet. AppKit
         // inserts the sole remaining match inside `complete(_:)`, so running it
@@ -252,35 +295,47 @@ open class MarkdownTextView: NSTextView {
     }
 
     open override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        guard acceptsImageDrop(sender) else { return super.draggingEntered(sender) }
+        guard acceptsFileDrop(sender) else { return super.draggingEntered(sender) }
         return .copy
     }
 
     open override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        guard acceptsImageDrop(sender) else { return super.draggingUpdated(sender) }
+        guard acceptsFileDrop(sender) else { return super.draggingUpdated(sender) }
         showDropCaret(for: sender)
         return .copy
     }
 
     open override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        if acceptsImageDrop(sender) { return true }
+        if acceptsFileDrop(sender) { return true }
         return super.prepareForDragOperation(sender)
     }
 
     open override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        guard markdownConfiguration.isEnabled(.imageDrop) else {
+        let urls = Self.fileURLs(from: sender.draggingPasteboard)
+        let imagesEnabled = markdownConfiguration.isEnabled(.imageDrop)
+        guard imagesEnabled || markdownController.fileDropMarkdown != nil else {
             return super.performDragOperation(sender)
         }
-        let urls = Self.fileURLs(from: sender.draggingPasteboard)
-        guard let markdown = ImageDrop.markdown(
+        guard let markdown = FileDrop.markdown(
             for: urls,
-            relativeTo: markdownController.documentURL
+            relativeTo: markdownController.documentURL,
+            imagesEnabled: imagesEnabled,
+            provider: markdownController.fileDropMarkdown
         ) else {
             return super.performDragOperation(sender)
         }
         window?.makeFirstResponder(self)
         let index = characterIndexForDrop(at: sender.draggingLocation)
         return markdownController.insertMarkdown(markdown, at: index)
+    }
+
+    open override func setSpellingState(_ value: Int, range charRange: NSRange) {
+        if value != 0,
+           markdownConfiguration.isEnabled(.codeSpellingExclusion),
+           CodeSpelling.contains(charRange, in: string) {
+            return
+        }
+        super.setSpellingState(value, range: charRange)
     }
 
     open override func paste(_ sender: Any?) {
@@ -292,6 +347,10 @@ open class MarkdownTextView: NSTextView {
             }
             markdownController.clearMultiCursor()
             super.paste(sender)
+            return
+        }
+        if let html = pb.string(forType: .html),
+           markdownController.handleHTMLPaste(html) {
             return
         }
         if let url = pb.string(forType: .URL)
@@ -560,9 +619,12 @@ open class MarkdownTextView: NSTextView {
         }
     }
 
-    private func acceptsImageDrop(_ sender: NSDraggingInfo) -> Bool {
+    private func acceptsFileDrop(_ sender: NSDraggingInfo) -> Bool {
+        let urls = Self.fileURLs(from: sender.draggingPasteboard)
+        guard !urls.isEmpty else { return false }
+        if markdownController.fileDropMarkdown != nil { return true }
         guard markdownConfiguration.isEnabled(.imageDrop) else { return false }
-        return Self.fileURLs(from: sender.draggingPasteboard).contains(where: ImageDrop.isImageFile)
+        return urls.contains(where: ImageDrop.isImageFile)
     }
 
     private static func fileURLs(from pasteboard: NSPasteboard) -> [URL] {

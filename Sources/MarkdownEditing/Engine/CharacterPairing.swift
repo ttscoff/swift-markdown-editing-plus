@@ -6,17 +6,20 @@ public enum CharacterPairing {
         public var enableBracePairing: Bool
         public var enableHighlightWrap: Bool
         public var enableStrikethroughWrap: Bool
+        public var enableWikiLinkPairing: Bool
 
         public init(
             enableStandardPairs: Bool = true,
             enableBracePairing: Bool = false,
             enableHighlightWrap: Bool = false,
-            enableStrikethroughWrap: Bool = false
+            enableStrikethroughWrap: Bool = false,
+            enableWikiLinkPairing: Bool = false
         ) {
             self.enableStandardPairs = enableStandardPairs
             self.enableBracePairing = enableBracePairing
             self.enableHighlightWrap = enableHighlightWrap
             self.enableStrikethroughWrap = enableStrikethroughWrap
+            self.enableWikiLinkPairing = enableWikiLinkPairing
         }
     }
 
@@ -46,6 +49,10 @@ public enum CharacterPairing {
         }
         if options.enableStrikethroughWrap, char == "~", context.hasSelection {
             return wrapSelection("~~", "~~", in: context)
+        }
+        if options.enableWikiLinkPairing, char == "[", !context.hasSelection,
+           let wiki = wikiLinkPair(in: context) {
+            return wiki
         }
 
         if char == " " {
@@ -130,6 +137,22 @@ public enum CharacterPairing {
     /// True at document start, or when the previous character is whitespace/newline.
     public static func canStartPair(at location: Int, in text: NSString) -> Bool {
         canStartPair(at: location, inserting: " ", in: text)
+    }
+
+    /// A second `[` closes a wiki link: `[[]]` with the caret between the pairs.
+    private static func wikiLinkPair(in context: EditingContext) -> TextEdit? {
+        let loc = context.selectedRange.location
+        guard loc > 0 else { return nil }
+        let ns = context.text as NSString
+        guard ns.character(atUTF16Offset: loc - 1) == "[" else { return nil }
+        if loc < context.utf16Length, ns.character(atUTF16Offset: loc) == "]" {
+            return TextEdit(
+                range: NSRange(location: loc - 1, length: 2),
+                replacement: "[[]]",
+                selectedRange: NSRange(location: loc + 1, length: 0)
+            )
+        }
+        return TextEdit.insert("[]]", at: loc, cursorOffset: 1)
     }
 
     private static func wrapSelection(_ prefix: String, _ suffix: String, in context: EditingContext) -> TextEdit {

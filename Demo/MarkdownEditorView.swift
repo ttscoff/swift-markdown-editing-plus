@@ -135,6 +135,9 @@ struct MarkdownEditorView: NSViewRepresentable {
         var appliedTheme: DemoEditorTheme?
         var appliedSyntaxTheme: DemoSyntaxTheme?
         var appliedCaretStyle: CaretStyle?
+        /// Last scroll-view width the centered measure was applied for.
+        /// Vertical scrolling changes the clip view’s origin, not this width.
+        private var appliedMeasureWidth: CGFloat = 0
 
         private let wikiTitles = [
             "Getting Started",
@@ -160,6 +163,9 @@ struct MarkdownEditorView: NSViewRepresentable {
             guard let textView,
                   let clip = notification.object as? NSClipView,
                   let scrollView = clip.enclosingScrollView else { return }
+            let width = scrollView.bounds.width
+            guard abs(width - appliedMeasureWidth) > 0.5 else { return }
+            appliedMeasureWidth = width
             DemoPreferences.shared.editorTheme.applyMeasure(to: textView, scrollView: scrollView)
         }
 
