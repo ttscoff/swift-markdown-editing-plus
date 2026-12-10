@@ -40,6 +40,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case magicReferenceLink
     case magicFootnote
     case moveBlock
+    /// ⌥⌘→ / ⌥⌘← move the caret by sentence.
+    case sentenceNavigation
     case semanticSelection
 
     // nvALT extras
@@ -95,6 +97,7 @@ extension MarkdownEditingFeature {
              .magicReferenceLink,
              .magicFootnote,
              .moveBlock,
+             .sentenceNavigation,
              .semanticSelection,
              .taskLists,
              .checkboxClick,

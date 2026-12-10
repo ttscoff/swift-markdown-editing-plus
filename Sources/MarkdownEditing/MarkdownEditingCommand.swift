@@ -24,6 +24,8 @@ public enum MarkdownEditingCommand: String, CaseIterable, Sendable {
     case toggleTask
     case moveBlockUp
     case moveBlockDown
+    case nextSentence
+    case previousSentence
     case expandSelection
     case shrinkSelection
     case magicReference
@@ -75,6 +77,10 @@ public enum MarkdownEditingCommand: String, CaseIterable, Sendable {
             return [MarkdownKeyChord(key: .up, modifiers: [.control, .command])]
         case .moveBlockDown:
             return [MarkdownKeyChord(key: .down, modifiers: [.control, .command])]
+        case .nextSentence:
+            return [MarkdownKeyChord(key: .right, modifiers: [.option, .command])]
+        case .previousSentence:
+            return [MarkdownKeyChord(key: .left, modifiers: [.option, .command])]
         case .expandSelection:
             return [MarkdownKeyChord(key: .up, modifiers: [.option, .command])]
         case .shrinkSelection:

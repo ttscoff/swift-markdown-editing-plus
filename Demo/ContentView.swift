@@ -58,6 +58,7 @@ struct ContentView: View {
             .background(.bar)
 
             MarkdownEditorView(document: document)
+                .accessibilityElement(children: .contain)
         }
         .navigationTitle(document.windowTitle)
         .focusedObject(document)

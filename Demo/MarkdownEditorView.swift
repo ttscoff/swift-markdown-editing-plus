@@ -11,7 +11,7 @@ struct MarkdownEditorView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
+        let scrollView = EditorScrollView()
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
@@ -19,6 +19,9 @@ struct MarkdownEditorView: NSViewRepresentable {
         scrollView.drawsBackground = true
 
         let textView = MarkdownTextView(frame: .zero)
+        textView.setAccessibilityElement(true)
+        textView.setAccessibilityRole(.textArea)
+        textView.setAccessibilityIdentifier("MarkdownEditor")
         textView.minSize = NSSize(width: 0, height: 0)
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -175,5 +178,14 @@ struct MarkdownEditorView: NSViewRepresentable {
                 $0.localizedCaseInsensitiveContains(prefix)
             }
         }
+    }
+}
+
+/// SwiftUI reports this scroll view as the focused accessibility element.
+/// A completion tool asks that element for the caret rectangle. A scroll view
+/// has none, so the query fails and no suggestion appears. The text view does.
+private final class EditorScrollView: NSScrollView {
+    override var accessibilityFocusedUIElement: Any? {
+        documentView ?? super.accessibilityFocusedUIElement
     }
 }

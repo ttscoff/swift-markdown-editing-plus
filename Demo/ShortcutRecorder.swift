@@ -64,6 +64,8 @@ extension MarkdownEditingCommand {
         case .toggleTask: return "Toggle task"
         case .moveBlockUp: return "Move block up"
         case .moveBlockDown: return "Move block down"
+        case .nextSentence: return "Next sentence"
+        case .previousSentence: return "Previous sentence"
         case .expandSelection: return "Expand selection"
         case .shrinkSelection: return "Shrink selection"
         case .magicReference: return "Magic reference"

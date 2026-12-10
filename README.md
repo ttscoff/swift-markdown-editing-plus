@@ -17,7 +17,7 @@ A small macOS app with open/save and every feature enabled except table editing,
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**). Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper, Mono, Modern/Avenir) plus **syntax themes** (System, Paper, Ink, Signal) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**, bundle id `com.ttscoff.MarkdownEditingDemo`). The editor’s scroll view reports the text view as the focused accessibility element, so a completion tool that places suggestions at the caret can see it. Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper, Mono, Modern/Avenir) plus **syntax themes** (System, Paper, Ink, Signal) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
@@ -46,6 +46,8 @@ These chords are the defaults. A host replaces or clears any of them on `Markdow
 | ⇧⌘> / ⇧⌘< | Add / remove one blockquote level on each selected line |
 | ⌥⌘T | Toggle task checkbox on the current list line |
 | ⌃⌘↑ / ⌃⌘↓ | Move current block (paragraph) up / down |
+| ⌥⌘→ | Start of the next sentence. See [Sentences](#sentences). |
+| ⌥⌘← | Start of this sentence, or the previous one when the caret is already there. See [Sentences](#sentences). |
 | ⌥⌘↑ / ⌥⌘↓ | Expand / shrink semantic selection |
 | F6 or ⌃⌘R | Magic reference link |
 | F7 or ⌃⌘F | Magic footnote |
@@ -83,6 +85,8 @@ Each row above that is a command is a case on `MarkdownEditingCommand`. Tab, Shi
 | `toggleTask` | ⌥⌘T |
 | `moveBlockUp` | ⌃⌘↑ |
 | `moveBlockDown` | ⌃⌘↓ |
+| `nextSentence` | ⌥⌘→ |
+| `previousSentence` | ⌥⌘← |
 | `expandSelection` | ⌥⌘↑ |
 | `shrinkSelection` | ⌥⌘↓ |
 | `magicReference` | F6 and ⌃⌘R |
@@ -121,6 +125,10 @@ Stored values use the chord storage form: modifiers in the order `control`, `opt
 `handleKeyDown` walks the commands in the order of the table. The first command that lists the chord and whose action returns true handles the event. When that feature is off, the command declines and the walk continues, so a later command that shares the chord can run. When no command handles the event, `handleKeyDown` returns false and the text view continues as usual. A cleared command is absent from the walk, so another handler in the app can take the key.
 
 Menu items and `handleCommand` still run the action with no chord of their own. The demo’s Markdown menu (magic reference, magic footnote, HTML comment, split into lines) takes its key equivalent from the resolved character chord. Clear removes that menu key. The demo stores each override at `markdownEditing.shortcut.<command>`, and **Settings → Shortcuts** writes it: click the field, type one legal chord, or press Clear. Escape cancels capture. A bare letter is refused and the field stays in capture.
+
+## Sentences
+
+`sentenceNavigation` is on by default. ⌥⌘→ moves the caret to the first character of the next sentence. ⌥⌘← moves to the first character of the sentence the caret is in, and to the previous sentence when it is already there. A selection collapses to a caret: → uses the selection's end, ← uses its start. The start skips leading spaces, and a blank line between sentences is not a stop. "Mr. Smith" stays one sentence. On the first or last sentence the chord still belongs to the editor, so it does not fall through to another binding. Turn the flag off and both chords are left alone.
 
 ## Multiple cursors
 
@@ -360,7 +368,7 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 | Area | Flags |
 |------|--------|
 | Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `blockquotePaste`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing`, `wikiLinkPairing` |
-| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `smartHTMLPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `semanticSelection` |
+| Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `smartHTMLPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `sentenceNavigation`, `semanticSelection` |
 | nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, `codeSpellingExclusion` |
@@ -471,11 +479,11 @@ The demo ships four files in `Demo/SyntaxThemes/` and switches them from **Setti
 | Ink | `ink.json` | Navy headings, burgundy code |
 | Signal | `signal.json` | Red headings, green code, blue links |
 
-Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern) sets the font, background, body text, and line height, then the syntax theme paints on top. Choosing **Paper** also selects the Paper syntax theme and turns on paragraph focus. Its page is light gray `#f7f7f7`, the face is the system serif at 17 points, headings are gray, and the line measure stays near 680 points. That width follows the window, not the space left beside the scroller, so the column width stays put when the scroller appears. Typing on a line that is already on screen does not scroll the page.
+Edit a file and run the demo again to see the change. **Editor theme** (Paper, Mono, Modern) sets the font, background, body text, and line height, then the syntax theme paints on top. Choosing **Paper** also selects the Paper syntax theme and turns on paragraph focus. Its page is light gray `#f7f7f7`, the face is the system serif at 17 points, headings are gray, and the line measure stays near 680 points. That face has no keyboard symbols or emoji; those characters fall back to Apple Symbols and Apple Color Emoji. That width follows the window, not the space left beside the scroller, so the column width stays put when the scroller appears. Typing on a line that is already on screen does not scroll the page.
 
 ### Page appearance
 
-The host sets the editor face. The library reads `textView.font` for emphasis styling and uses `markdownController.presentationBaseFont` as the size that headings scale from. Set that whenever the face changes, so a caret sitting in an H1 cannot become the document-wide size.
+The host sets the editor face. The library reads `textView.font` for emphasis styling and uses `markdownController.presentationBaseFont` as the size that headings scale from. Set that whenever the face changes, so a caret sitting in an H1 cannot become the document-wide size. Characters that face does not contain stay on Apple Symbols, then Apple Color Emoji, instead of being painted back with the body face (which drops the glyph).
 
 ```swift
 textView.font = font

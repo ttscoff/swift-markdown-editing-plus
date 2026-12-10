@@ -146,10 +146,11 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
             )
         case .modern:
             let size: CGFloat = 15
-            let font =
+            let font = Self.cascading(
                 NSFont(name: "Avenir Next", size: size)
-                ?? NSFont(name: "Avenir", size: size)
-                ?? NSFont.systemFont(ofSize: size)
+                    ?? NSFont(name: "Avenir", size: size)
+                    ?? NSFont.systemFont(ofSize: size)
+            )
             return Appearance(
                 font: font,
                 background: .white,
@@ -162,10 +163,26 @@ enum DemoEditorTheme: String, CaseIterable, Identifiable {
     }
 
     private static func serifFont(size: CGFloat) -> NSFont {
+        let base: NSFont
         if let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif),
            let resolved = NSFont(descriptor: serif, size: size) {
-            return resolved
+            base = resolved
+        } else {
+            base = NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
         }
-        return NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
+        return cascading(base)
+    }
+
+    /// New York and Avenir do not contain the Mac keyboard symbols or color
+    /// emoji, and they have no cascade of their own. Without one, the layout
+    /// manager substitutes a mincho face whose outlines for those characters
+    /// are blank or the wrong shape. Apple Symbols then Apple Color Emoji
+    /// draw them while the attribute stays the theme face.
+    private static func cascading(_ font: NSFont) -> NSFont {
+        let fallbacks = ["Apple Symbols", "Apple Color Emoji"].map {
+            NSFontDescriptor(fontAttributes: [.name: $0])
+        }
+        let descriptor = font.fontDescriptor.addingAttributes([.cascadeList: fallbacks])
+        return NSFont(descriptor: descriptor, size: font.pointSize) ?? font
     }
 }

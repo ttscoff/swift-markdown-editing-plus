@@ -595,6 +595,10 @@ public final class MarkdownEditingController: NSObject {
             return handleCommand(#selector(MarkdownTextView.markdownMoveBlockUp(_:)))
         case .moveBlockDown:
             return handleCommand(#selector(MarkdownTextView.markdownMoveBlockDown(_:)))
+        case .nextSentence:
+            return moveSentence(forward: true)
+        case .previousSentence:
+            return moveSentence(forward: false)
         case .expandSelection:
             return handleCommand(#selector(MarkdownTextView.markdownExpandSelection(_:)))
         case .shrinkSelection:
@@ -604,6 +608,19 @@ public final class MarkdownEditingController: NSObject {
         case .magicFootnote:
             return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
         }
+    }
+
+    /// Consumes the key while the feature is on, including when the caret is
+    /// already on the first or last sentence and has nowhere to go.
+    private func moveSentence(forward: Bool) -> Bool {
+        guard enabled(.sentenceNavigation), let context = context() else { return false }
+        clearMultiCursor()
+        if let edit = forward
+            ? SentenceNavigation.moveForward(in: context)
+            : SentenceNavigation.moveBackward(in: context) {
+            _ = apply(edit)
+        }
+        return true
     }
 
     public func handleMouseDown(at characterIndex: Int) -> Bool {

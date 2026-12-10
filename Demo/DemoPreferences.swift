@@ -379,7 +379,8 @@ extension MarkdownEditingFeature {
         ("Shortcuts / paste", [
             .smartURLPaste, .smartListPaste, .smartHTMLPaste, .imageDrop, .boldItalic, .listMarkerCycle, .headingLevel,
             .blockquoteLevel,
-            .markdownLink, .htmlComment, .magicReferenceLink, .magicFootnote, .moveBlock, .semanticSelection
+            .markdownLink, .htmlComment, .magicReferenceLink, .magicFootnote, .moveBlock,
+            .sentenceNavigation, .semanticSelection
         ]),
         ("nvALT extras", [
             .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion,

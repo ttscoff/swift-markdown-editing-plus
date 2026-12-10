@@ -541,6 +541,105 @@ public final class MarkdownSyntaxHighlighter {
             && abs(current.pointSize - desired.pointSize) < 0.01
     }
 
+    /// Faces for one attribute run. Characters the body face cannot draw stay
+    /// on Apple Symbols, then Apple Color Emoji. Writing the body face back
+    /// over those characters drops the glyph: the layout manager had already
+    /// substituted a fallback, and the body face has no outline to draw.
+    private static func fontPieces(
+        in text: String,
+        range: NSRange,
+        desired: NSFont,
+        current: NSFont?,
+        symbols: NSFont?,
+        emoji: NSFont?
+    ) -> [(NSRange, NSFont)] {
+        guard range.length > 0 else { return [] }
+        let substring = (text as NSString).substring(with: range)
+        let desiredSet = desired.coveredCharacterSet
+        var pieces: [(NSRange, NSFont)] = []
+        var utf16 = 0
+        var runStart = 0
+        var runFont: NSFont?
+        var previous: NSFont?
+
+        func flush(through end: Int) {
+            guard let runFont, end > runStart else { return }
+            pieces.append((
+                NSRange(location: range.location + runStart, length: end - runStart),
+                runFont
+            ))
+        }
+
+        for scalar in substring.unicodeScalars {
+            let chosen = font(
+                for: scalar,
+                desired: desired,
+                desiredSet: desiredSet,
+                current: current,
+                symbols: symbols,
+                emoji: emoji,
+                previous: previous
+            )
+            if let runFont, !fontsMatch(runFont, chosen) {
+                flush(through: utf16)
+                runStart = utf16
+            }
+            runFont = chosen
+            previous = chosen
+            utf16 += scalar.utf16.count
+        }
+        flush(through: utf16)
+        return pieces
+    }
+
+    /// A variation selector or join control has to stay on the same face as
+    /// the character it modifies, or the pair splits and the glyph disappears.
+    private static func font(
+        for scalar: Unicode.Scalar,
+        desired: NSFont,
+        desiredSet: CharacterSet,
+        current: NSFont?,
+        symbols: NSFont?,
+        emoji: NSFont?,
+        previous: NSFont?
+    ) -> NSFont {
+        if let previous, sticksWithPrevious(scalar) {
+            return previous
+        }
+        if desiredSet.contains(scalar) {
+            return desired
+        }
+        if let symbols, symbols.coveredCharacterSet.contains(scalar) {
+            return symbols
+        }
+        if let emoji, emoji.coveredCharacterSet.contains(scalar) {
+            return emoji
+        }
+        if let current, current.coveredCharacterSet.contains(scalar) {
+            return current
+        }
+        return desired
+    }
+
+    private static func sticksWithPrevious(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value == 0xFE0E
+            || scalar.value == 0xFE0F
+            || scalar.value == 0x200D
+            || scalar.properties.canonicalCombiningClass != .notReordered
+    }
+
+    private struct SizedFontCache {
+        let name: String
+        var fonts: [CGFloat: NSFont] = [:]
+
+        mutating func font(ofSize size: CGFloat) -> NSFont? {
+            if let font = fonts[size] { return font }
+            guard let font = NSFont(name: name, size: size) else { return nil }
+            fonts[size] = font
+            return font
+        }
+    }
+
     /// Applies heading and code faces, and puts every other run back on `base`.
     /// Does nothing to the storage when those faces are already in place, and
     /// never assigns `textView.font` (that wipes every run back to one size).
@@ -554,11 +653,24 @@ public final class MarkdownSyntaxHighlighter {
         guard fullRange.length > 0, let storage = textView.textStorage else { return }
 
         let runs = presentationFontRuns(fullRange: fullRange, base: base, spans: spans)
+        var symbols = SizedFontCache(name: "Apple Symbols")
+        var emoji = SizedFontCache(name: "Apple Color Emoji")
         var fontEdits: [(NSRange, NSFont)] = []
         for run in runs where run.range.length > 0 && NSMaxRange(run.range) <= storage.length {
+            let symbolFont = symbols.font(ofSize: run.font.pointSize)
+            let emojiFont = emoji.font(ofSize: run.font.pointSize)
             storage.enumerateAttribute(.font, in: run.range, options: []) { value, subrange, _ in
-                if !Self.fontsMatch(value as? NSFont, run.font) {
-                    fontEdits.append((subrange, run.font))
+                let current = value as? NSFont
+                let pieces = Self.fontPieces(
+                    in: storage.string,
+                    range: subrange,
+                    desired: run.font,
+                    current: current,
+                    symbols: symbolFont,
+                    emoji: emojiFont
+                )
+                for (pieceRange, pieceFont) in pieces where !Self.fontsMatch(current, pieceFont) {
+                    fontEdits.append((pieceRange, pieceFont))
                 }
             }
         }

@@ -1,5 +1,11 @@
 // swift-tools-version: 5.9
+import Foundation
 import PackageDescription
+
+let demoInfoPlist = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .appendingPathComponent("Demo/Info.plist")
+    .path
 
 let package = Package(
     name: "MarkdownEditing",
@@ -25,8 +31,17 @@ let package = Package(
             name: "MarkdownEditingDemo",
             dependencies: ["MarkdownEditing"],
             path: "Demo",
+            exclude: ["Info.plist"],
             resources: [
                 .copy("SyntaxThemes")
+            ],
+            linkerSettings: [
+                .unsafeFlags([
+                    "-Xlinker", "-sectcreate",
+                    "-Xlinker", "__TEXT",
+                    "-Xlinker", "__info_plist",
+                    "-Xlinker", demoInfoPlist
+                ])
             ]
         ),
         .testTarget(

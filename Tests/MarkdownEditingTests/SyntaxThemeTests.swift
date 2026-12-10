@@ -314,6 +314,95 @@ final class SyntaxThemeTests: XCTestCase {
         XCTAssertEqual(size ?? 0, prose.pointSize, accuracy: 0.05)
     }
 
+    /// New York has no outline for ⌘ or emoji. Painting it back over the
+    /// layout manager's fallback is what left those characters blank in Paper.
+    @MainActor
+    func testSerifRefreshKeepsSymbolAndEmojiFaces() throws {
+        guard
+            let descriptor = NSFont.systemFont(ofSize: 17).fontDescriptor.withDesign(.serif),
+            let serif = NSFont(descriptor: descriptor, size: 17)
+        else {
+            throw XCTSkip("System serif is unavailable")
+        }
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 200))
+        textView.font = serif
+        textView.string = "# ⌘\n\nA 👍 é\n"
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = serif
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        let ns = textView.string as NSString
+        let command = ns.range(of: "⌘")
+        let thumb = ns.range(of: "👍")
+        let accent = ns.range(of: "é")
+        let letter = ns.range(of: "A")
+        XCTAssertEqual(fontName(in: textView, at: command.location), "AppleSymbols")
+        XCTAssertEqual(
+            (textView.textStorage?.attribute(.font, at: command.location, effectiveRange: nil) as? NSFont)?.pointSize ?? 0,
+            serif.pointSize * 1.75,
+            accuracy: 0.05
+        )
+        XCTAssertEqual(fontName(in: textView, at: thumb.location), "AppleColorEmoji")
+        XCTAssertEqual(fontName(in: textView, at: thumb.location + 1), "AppleColorEmoji")
+        XCTAssertEqual(fontName(in: textView, at: accent.location), serif.fontName)
+        XCTAssertEqual(fontName(in: textView, at: letter.location), serif.fontName)
+
+        var edits = 0
+        let token = NotificationCenter.default.addObserver(
+            forName: NSTextStorage.didProcessEditingNotification,
+            object: textView.textStorage,
+            queue: nil
+        ) { _ in
+            edits += 1
+        }
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+        NotificationCenter.default.removeObserver(token)
+        XCTAssertEqual(edits, 0)
+    }
+
+    /// A face that already draws the symbol keeps it. The fallback is only
+    /// for characters the body face cannot cover.
+    @MainActor
+    func testSystemFontKeepsItsOwnSymbolGlyph() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 420, height: 80))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "⌘"
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+        XCTAssertEqual(fontName(in: textView, at: 0), prose.fontName)
+    }
+
+    /// Completion tools place a suggestion with the caret rectangle. A text view
+    /// that returns an empty frame for the insertion point gives them nothing to draw.
+    @MainActor
+    func testCaretFrameIsVisibleToAccessibility() {
+        let textView = MarkdownTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
+        textView.string = "Hello caret"
+        textView.font = NSFont.systemFont(ofSize: 16)
+        textView.setSelectedRange(NSRange(location: 6, length: 0))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 320),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = textView
+        window.layoutIfNeeded()
+        textView.layoutManager?.ensureLayout(for: textView.textContainer!)
+
+        let frame = textView.accessibilityFrame(for: NSRange(location: 6, length: 0))
+        XCTAssertGreaterThan(frame.height, 0)
+        XCTAssertTrue(frame.origin.x.isFinite)
+        XCTAssertGreaterThan(textView.accessibilityVisibleCharacterRange().length, 0)
+        XCTAssertEqual(textView.accessibilityRole(), .textArea)
+    }
+
+    private func fontName(in textView: NSTextView, at location: Int) -> String? {
+        (textView.textStorage?.attribute(.font, at: location, effectiveRange: nil) as? NSFont)?.fontName
+    }
+
     private func isMonospaced(_ value: Any?) -> Bool {
         guard let font = value as? NSFont else { return false }
         return font.fontDescriptor.symbolicTraits.contains(.monoSpace)
