@@ -19,6 +19,7 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case tabIndentsListItems
     case headerContinuation
     case tableRowContinuation
+    case tableEditing
     case multipleCursors
 
     // Clipboard and shortcuts
@@ -107,7 +108,8 @@ extension MarkdownEditingFeature {
              .syntaxHighlighting,
              .showInvisibles,
              .highlightGremlins,
-             .lineNumbers:
+             .lineNumbers,
+             .tableEditing:
             return false
         }
     }

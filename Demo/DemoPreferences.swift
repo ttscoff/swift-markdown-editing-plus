@@ -352,7 +352,7 @@ final class DemoPreferences: ObservableObject {
             Self.caretMotionKey: CaretStyle.Motion.blink.rawValue,
         ]
         for feature in MarkdownEditingFeature.allCases {
-            registered[Self.featureKey(feature)] = true
+            registered[Self.featureKey(feature)] = feature != .tableEditing
         }
         defaults.register(defaults: registered)
     }
@@ -374,7 +374,7 @@ extension MarkdownEditingFeature {
             .characterPairing, .htmlTagClosing, .bracePairing, .highlightWrap, .strikethroughWrap,
             .codeFencePairing, .listContinuation, .emptyItemCleanup, .numberedListRenumber,
             .blockquoteContinuation, .indentOutdent, .softTabs, .tabIndentsListItems,
-            .headerContinuation, .tableRowContinuation
+            .headerContinuation, .tableRowContinuation, .tableEditing
         ]),
         ("Shortcuts / paste", [
             .smartURLPaste, .smartListPaste, .imageDrop, .boldItalic, .listMarkerCycle, .headingLevel,
