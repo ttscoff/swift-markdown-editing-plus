@@ -550,9 +550,7 @@ public final class MarkdownSyntaxHighlighter {
         base: NSFont,
         spans: [MarkdownSyntaxSpans.Span]
     ) {
-        var typing = textView.typingAttributes
-        typing[.font] = base
-        textView.typingAttributes = typing
+        applyTypingFont(in: textView, base: base)
         guard fullRange.length > 0, let storage = textView.textStorage else { return }
 
         let runs = presentationFontRuns(fullRange: fullRange, base: base, spans: spans)
@@ -602,6 +600,74 @@ public final class MarkdownSyntaxHighlighter {
              .strikethrough, .highlight, .wikiLink, .thematicBreak, .table:
             return false
         }
+    }
+
+    /// Sets the font of the next inserted character. Inside inline code or a
+    /// fence this is the code face, so the glyph is chosen from that face
+    /// instead of the body face. Elsewhere it stays on `base`. Does not assign
+    /// `textView.font`.
+    func applyTypingFont(in textView: NSTextView, base: NSFont? = nil) {
+        let face = base ?? resolvedBaseFont(for: textView)
+        let length = (textView.string as NSString).length
+        let location = min(max(0, textView.selectedRange().location), length)
+        var typing = textView.typingAttributes
+        typing[.font] = Self.typingFont(at: location, in: textView.string, base: face)
+        textView.typingAttributes = typing
+    }
+
+    /// Code face while the caret is in inline code or a fence, including a
+    /// caret on the line's newline and a caret after the trailing newline of
+    /// an unclosed fence. A caret on the boundary before or after inline code
+    /// stays on the body face.
+    private static func typingFont(at location: Int, in text: String, base: NSFont) -> NSFont {
+        guard insertionIsCode(at: location, in: text) else { return base }
+        return codeFont(matching: base, size: base.pointSize)
+    }
+
+    private static func insertionIsCode(at location: Int, in text: String) -> Bool {
+        let ns = text as NSString
+        let length = ns.length
+        guard location >= 0, location <= length else { return false }
+
+        if let regex = try? NSRegularExpression(pattern: #"`[^`\n]+`"#) {
+            for match in regex.matches(in: text, range: NSRange(location: 0, length: length)) {
+                if location > match.range.location, location < NSMaxRange(match.range) {
+                    return true
+                }
+            }
+        }
+
+        var inFence = false
+        var fenceCharacter: Character?
+        var matched = false
+        LineHelpers.enumerateLines(in: text) { line in
+            let onFenceLine: Bool
+            if let fence = LineHelpers.isFenceLine(line.content) {
+                let marker = fence.marker.first
+                if !inFence {
+                    inFence = true
+                    fenceCharacter = marker
+                    onFenceLine = true
+                } else if marker == fenceCharacter {
+                    onFenceLine = true
+                    inFence = false
+                    fenceCharacter = nil
+                } else {
+                    onFenceLine = true
+                }
+            } else {
+                onFenceLine = inFence
+            }
+            if onFenceLine, NSLocationInRange(location, line.range) {
+                matched = true
+            }
+            // After Return, the caret sits past the trailing newline while the
+            // fence is still open. That position is not inside the line range.
+            if onFenceLine, inFence, location == length, location == NSMaxRange(line.range) {
+                matched = true
+            }
+        }
+        return matched
     }
 
     /// Monospaced face at `size`. A base that is already monospaced keeps its family.

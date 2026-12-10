@@ -156,6 +156,112 @@ final class SyntaxThemeTests: XCTestCase {
         XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
     }
 
+    /// The next character inside a fence must be inserted in the code face.
+    /// A caret at the end of the line sits on the newline, past the code span,
+    /// and used to keep the body font until a word break reshaped the glyph.
+    @MainActor
+    func testTypingAtTheEndOfAFenceLineUsesTheCodeFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let prose = NSFont.systemFont(ofSize: 16)
+        textView.font = prose
+        let fence = "```"
+        textView.string = "Say\n\n" + fence + "\nbody\n" + fence + "\n"
+        let body = (textView.string as NSString).range(of: "body")
+        textView.setSelectedRange(NSRange(location: NSMaxRange(body), length: 0))
+
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        let typing = textView.typingAttributes[.font] as? NSFont
+        XCTAssertTrue(isMonospaced(typing))
+        XCTAssertEqual(typing?.pointSize ?? 0, prose.pointSize, accuracy: 0.05)
+        XCTAssertFalse(isMonospaced(textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil)))
+        XCTAssertEqual(textView.font?.fontName, prose.fontName)
+    }
+
+    /// Moving the caret does not edit the text, so the typing font has to
+    /// follow the selection. The first character inside a fence is inserted
+    /// before the next highlight pass.
+    @MainActor
+    func testMovingTheCaretIntoAFenceUsesTheCodeFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let prose = NSFont.systemFont(ofSize: 16)
+        textView.font = prose
+        let fence = "```"
+        textView.string = "Say\n\n" + fence + "\nbody\n" + fence + "\n"
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.presentationBaseFont = prose
+        let config = MarkdownEditingConfiguration()
+        config.set(.syntaxHighlighting, enabled: true)
+        controller.configuration = config
+
+        XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
+
+        let body = (textView.string as NSString).range(of: "body")
+        textView.setSelectedRange(NSRange(location: NSMaxRange(body), length: 0))
+        // AppKit may copy the previous glyph's font. Put the body face back so
+        // this asserts the selection update, not that copy.
+        var stale = textView.typingAttributes
+        stale[.font] = prose
+        textView.typingAttributes = stale
+        controller.selectionChanged()
+        XCTAssertTrue(isMonospaced(textView.typingAttributes[.font]))
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        var stuck = textView.typingAttributes
+        stuck[.font] = NSFont.monospacedSystemFont(ofSize: prose.pointSize, weight: .regular)
+        textView.typingAttributes = stuck
+        controller.selectionChanged()
+        XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
+    }
+
+    @MainActor
+    func testTypingFontFollowsInlineCodeAndAnOpenFence() {
+        let prose = NSFont.systemFont(ofSize: 16)
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+
+        let inline = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 80))
+        inline.font = prose
+        inline.string = "Say `code` please"
+        let code = (inline.string as NSString).range(of: "`code`")
+        inline.setSelectedRange(NSRange(location: code.location + 1, length: 0))
+        highlighter.refresh(in: inline, enabled: true, limit: 100_000)
+        XCTAssertTrue(isMonospaced(inline.typingAttributes[.font]))
+
+        inline.setSelectedRange(NSRange(location: NSMaxRange(code), length: 0))
+        highlighter.refresh(in: inline, enabled: true, limit: 100_000)
+        XCTAssertFalse(isMonospaced(inline.typingAttributes[.font]))
+
+        let fence = "```"
+        let open = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        open.font = prose
+        open.string = fence + "\n\n" + fence + "\n"
+        // The empty line between the markers.
+        open.setSelectedRange(NSRange(location: (fence as NSString).length + 1, length: 0))
+        highlighter.refresh(in: open, enabled: true, limit: 100_000)
+        XCTAssertTrue(isMonospaced(open.typingAttributes[.font]))
+
+        let unclosed = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 80))
+        unclosed.font = prose
+        unclosed.string = fence + "\n"
+        unclosed.setSelectedRange(NSRange(location: (unclosed.string as NSString).length, length: 0))
+        highlighter.refresh(in: unclosed, enabled: true, limit: 100_000)
+        XCTAssertTrue(isMonospaced(unclosed.typingAttributes[.font]))
+
+        let heading = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 80))
+        heading.font = prose
+        heading.string = "# Hello\n"
+        heading.setSelectedRange(NSRange(location: 3, length: 0))
+        highlighter.refresh(in: heading, enabled: true, limit: 100_000)
+        let typed = heading.typingAttributes[.font] as? NSFont
+        XCTAssertEqual(typed?.pointSize ?? 0, prose.pointSize, accuracy: 0.05)
+        XCTAssertFalse(isMonospaced(typed))
+    }
+
     /// A second paint must not touch the storage. Rewriting the base font on
     /// every keystroke shrinks headings and then grows them back, and the page
     /// jumps at the bottom.

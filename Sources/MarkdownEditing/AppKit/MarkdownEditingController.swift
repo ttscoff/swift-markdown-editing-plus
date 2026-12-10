@@ -821,6 +821,13 @@ public final class MarkdownEditingController: NSObject {
         updateCodeSpellingExclusion()
         noteExternalMultiCursorChange()
         guard let textView else { return }
+        // Highlighting runs on text changes. Moving the caret does not, and the
+        // next key would otherwise keep the body face until the following paint.
+        if enabled(.syntaxHighlighting),
+           (textView.string as NSString).length
+            <= configuration.resolvedStyle().syntaxHighlightCharacterLimit {
+            highlighter?.applyTypingFont(in: textView)
+        }
         let current = textView.selectedRange()
         if let last = lastSemanticRange, NSEqualRanges(current, last) {
             return
