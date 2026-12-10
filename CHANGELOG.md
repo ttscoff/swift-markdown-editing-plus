@@ -34,6 +34,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.4] - 2026-12-10
+
+### Changed
+
+- A **definition line** offers labels used as `[label]` with no second pair of brackets, and skips task checkboxes
+- **Cleanup Tables** keeps an escaped pipe inside one cell while it pads columns.
+
+### New
+
+- **Syntax highlighting** colors `[label]` as a link when a definition with the same label exists, ignoring case and extra spaces
+- **Table editing** ships off, so Tab and Return stay as they are until a host turns it on.
+- **Tab** moves to the next cell of an outer-pipe table, and **Shift-Tab** moves back.
+- **Tab** in the last cell adds a column to every row of the table.
+- **Return** moves down a table, inserts the alignment row, and leaves an empty last row.
+- **Table editing** handles Tab and Return in the demo's Typing flags when the flag is on.
+- Pasting **HTML** with a heading, list, quote, code block, table, or rule inserts Markdown, and a bold word or a plain paragraph stays plain text
+- A multi-line paste on a **blockquote** keeps that line's quote prefix on every later line
+- Typing a second `[` wraps a **wiki link** as `[[]]` and leaves the caret between the pairs
+- **Spell checking** turns off inside inline code and fenced blocks, and comes back when the caret leaves
+- **Syntax colors** cover strikethrough, highlight, wiki links, thematic breaks, and table pipes
+- A **file drop** callback can insert its own Markdown, and image files still use an image link when that callback is blank
+
+### Fixed
+
+- **Table alignment** pads each column to the dash run, including the colons, so the pipes line up.
+- **Cleanup Tables** keeps emoji and other non-BMP text intact when it aligns a row.
+- **Tab** in a table starts from the opening pipe, and still leaves the indent alone.
+- **Return** on an empty row under a separator leaves the table.
+- **Tab** treats the pipe between two cells as the start of the next cell.
+- The page no longer **scrolls** when the caret line is already visible
+- The demo **Paper** column no longer jitters when the scrollbar appears
+- Typing in a **fenced block** or inline code uses the monospaced face immediately, instead of a wrong glyph until you press space
+
 ## [1.0.3] - 2026-12-09
 
 ### Changed
@@ -177,6 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.4]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.4
 [1.0.3]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.3
 [1.0.2]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.2
 [1.0.1]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.1
