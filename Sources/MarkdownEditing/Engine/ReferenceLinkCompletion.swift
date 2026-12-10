@@ -361,6 +361,11 @@ public enum ReferenceLinkCompletion {
                     }
                 }
             }
+
+            for shortcut in ReferenceLabels.shortcuts(in: content) where !usedKeys.contains(shortcut.key) {
+                usedKeys.insert(shortcut.key)
+                used.append(shortcut.label)
+            }
         }
 
         return Refs(definitions: definitions, used: used)
@@ -388,7 +393,7 @@ public enum ReferenceLinkCompletion {
     }
 
     private static func normalizeKey(_ value: String) -> String {
-        normalizeLabel(value).lowercased()
+        ReferenceLabels.key(value)
     }
 
     private static func linePrefix(in document: String, upTo location: Int) -> String {
@@ -407,5 +412,63 @@ public enum ReferenceLinkCompletion {
         )
         let start = newline.location == NSNotFound ? 0 : NSMaxRange(newline)
         return NSRange(location: start, length: loc - start)
+    }
+}
+
+/// A shortcut reference `[label]` that is not `[label][id]`, `[label](url)`, or a definition.
+enum ReferenceLabels {
+    struct Shortcut {
+        var range: NSRange
+        var label: String
+        var key: String
+    }
+
+    static func key(_ value: String) -> String {
+        display(value).lowercased()
+    }
+
+    static func display(_ value: String) -> String {
+        value
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// The label of a link definition on this line, or nil.
+    static func definitionKey(in line: String) -> String? {
+        let ns = line as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"^[ ]{0,3}\[([^\]\n]+)\]:"#),
+              let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges > 1 else { return nil }
+        let normalized = key(ns.substring(with: match.range(at: 1)))
+        return normalized.isEmpty ? nil : normalized
+    }
+
+    static func shortcuts(in line: String) -> [Shortcut] {
+        let ns = line as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"!?\[([^\]\n]+)\](?![:\[\(])"#) else {
+            return []
+        }
+        return regex.matches(in: line, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            guard match.numberOfRanges > 1 else { return nil }
+            let raw = ns.substring(with: match.range(at: 1))
+            if raw.hasPrefix("^") { return nil }
+            if isTaskCheckbox(match, in: line) { return nil }
+            let label = display(raw)
+            let normalized = key(raw)
+            guard !normalized.isEmpty else { return nil }
+            return Shortcut(range: match.range, label: label, key: normalized)
+        }
+    }
+
+    private static func isTaskCheckbox(_ match: NSTextCheckingResult, in line: String) -> Bool {
+        let ns = line as NSString
+        let raw = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespaces)
+        guard raw.isEmpty || raw == "x" || raw == "X" else { return false }
+        let prefix = ns.substring(with: NSRange(location: 0, length: match.range.location))
+        return prefix.range(
+            of: #"^[\t ]*([-*+]|\d+[.)])[\t ]+$"#,
+            options: .regularExpression
+        ) != nil
     }
 }

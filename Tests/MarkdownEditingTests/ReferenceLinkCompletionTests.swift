@@ -70,6 +70,45 @@ final class ReferenceLinkCompletionTests: XCTestCase {
         _ = utf16
     }
 
+    func testDefinitionCandidatesIncludeShortcutReferences() {
+        let text = """
+        This is just [inline text] without a second square bracket.
+
+        [in
+        """
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(in: text, kind: .definition, query: "in"),
+            ["inline text"]
+        )
+    }
+
+    func testDefinedShortcutReferenceIsNotOfferedAgain() {
+        let text = """
+        See [inline text] here.
+
+        [inline text]: https://example.com
+        [in
+        """
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(in: text, kind: .definition, query: "in"),
+            []
+        )
+    }
+
+    func testTypingAShortcutReferenceDoesNotOpenCompletion() {
+        let text = "See [inl"
+        let caret = (text as NSString).length
+        XCTAssertEqual(ReferenceLinkCompletion.context(in: text, at: caret).kind, .none)
+    }
+
+    func testTaskCheckboxIsNotAShortcutReference() {
+        let text = "- [x] done\n\n["
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(in: text, kind: .definition, query: ""),
+            []
+        )
+    }
+
     func testDefinitionCandidatesAreMissingUsages() {
         let text = """
         See [docs][docs] and [missing][missing]

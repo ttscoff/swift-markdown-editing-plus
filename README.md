@@ -295,6 +295,18 @@ config.set(.wikiCompletion, enabled: true)
 
 With `.referenceCompletion` enabled, typing `][` (or a definition line `[id`) opens AppKit’s completion list of ids from the document. Choosing an item inserts the id and a closing `]` when needed. Backspace deletes that text and leaves it deleted: a sole remaining match is not written back. `.wikiCompletion` does the same for `[[` titles via `markdownEditingWikiTitles(prefix:)`.
 
+A reference may also be a single pair of brackets. `[inline text][]` still works, and so does `[inline text]` when the document has a definition with that label:
+
+```markdown
+[inline text]: https://brettterpstra.com
+
+This is just [inline text] without a second square bracket.
+```
+
+Syntax highlighting colors that `[inline text]` as a link only when the definition is present. With no definition, the brackets stay ordinary text. Matching ignores case and collapses extra spaces. A task checkbox such as `- [x]` is not a reference.
+
+Completion does not open when you type the first `[` in a paragraph. On a definition line, `[` offers labels that appear as `[inline text]` and do not yet have a `[inline text]:` definition. `[text][id]` and `[text][]` are still offered the same way.
+
 `.footnoteCompletion` (default on) does the same for footnotes. Typing `[^` in a paragraph offers ids that already have a `[^id]:` definition. A `[^` at the start of a line, with up to three leading spaces, offers ids that are referenced and still have no definition. Characters you type stay inside the id. Choosing a suggestion inserts that id, a closing `]` when it is missing, and `: ` so the note can be typed. Backspace leaves a deleted match deleted.
 
 ### Style (bullet, emphasis markers)
@@ -378,7 +390,7 @@ A theme file is a JSON object. Keys you leave out keep the built-in default. Unk
 | `bold` | Inner bold text | follows `emphasis` |
 | `italic` | Inner italic text | follows `emphasis` |
 | `code` | Inline code and fenced code bodies, in a monospaced font | `systemPink` |
-| `link` | Inline links and reference links | `systemTeal` |
+| `link` | Inline links, reference links, and a shortcut `[label]` that has a matching definition | `systemTeal` |
 | `quote` | Blockquote lines | `systemGray` |
 | `list` | List markers | `systemOrange` |
 | `fence` | Opening and closing fence lines, in a monospaced font | `systemBrown` |

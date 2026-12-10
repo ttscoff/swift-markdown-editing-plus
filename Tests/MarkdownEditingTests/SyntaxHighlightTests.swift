@@ -41,6 +41,26 @@ final class SyntaxHighlightTests: XCTestCase {
         XCTAssertTrue(links.isEmpty)
     }
 
+    func testShortcutReferenceIsALinkWhenADefinitionMatches() {
+        let text = """
+        [inline text]: https://brettterpstra.com
+
+        This is just [inline text] without a second square bracket.
+        """
+        let links = linkSnippets(in: text)
+        XCTAssertEqual(links, ["[inline text]"])
+    }
+
+    func testShortcutReferenceWithoutADefinitionIsNotALink() {
+        let text = "This is just [inline text] without a definition."
+        XCTAssertTrue(linkSnippets(in: text).isEmpty)
+    }
+
+    func testShortcutReferenceMatchIgnoresCaseAndExtraSpaces() {
+        let text = "[Inline   Text]: https://example.com\n\nSee [inline text] here."
+        XCTAssertEqual(linkSnippets(in: text), ["[inline text]"])
+    }
+
     func testFenceBodyDoesNotColorTextBeforeFence() {
         let text = """
         before
@@ -116,6 +136,12 @@ final class SyntaxHighlightTests: XCTestCase {
     func testUnclosedHTMLCommentIsNotHighlighted() {
         let text = "<!-- still writing"
         XCTAssertFalse(MarkdownSyntaxSpans.spans(in: text).contains { $0.kind == .comment })
+    }
+
+    private func linkSnippets(in text: String) -> [String] {
+        MarkdownSyntaxSpans.spans(in: text)
+            .filter { $0.kind == .link }
+            .map { (text as NSString).substring(with: $0.range) }
     }
 
     func testHTMLCommentInsideFenceStaysCode() {

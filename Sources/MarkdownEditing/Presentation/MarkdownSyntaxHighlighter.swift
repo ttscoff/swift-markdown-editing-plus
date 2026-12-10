@@ -94,6 +94,9 @@ public enum MarkdownSyntaxSpans {
         // Links must be closed on the same line.
         append(pattern: #"\[[^\]\n]+\]\([^\)\n]+\)"#, kind: .link)
         append(pattern: #"\[[^\]\n]+\]\[[^\]\n]*\]"#, kind: .link)
+        for range in shortcutLinkRanges(in: text) {
+            emit(range, kind: .link)
+        }
 
         for range in fenceRanges.lines {
             result.append(Span(range: range, kind: .fence))
@@ -106,6 +109,59 @@ public enum MarkdownSyntaxSpans {
         }
 
         return result
+    }
+
+    /// `[label]` whose label matches a link definition. Full references and inline links stay on their own patterns.
+    private static func shortcutLinkRanges(in text: String) -> [NSRange] {
+        var defined = Set<String>()
+        var inFence = false
+        var fenceChar: Character?
+
+        func insideFence(_ line: LineInfo) -> Bool {
+            if let fence = LineHelpers.isFenceLine(line.content) {
+                let marker = fence.marker.first
+                if !inFence {
+                    inFence = true
+                    fenceChar = marker
+                } else if marker == fenceChar {
+                    inFence = false
+                    fenceChar = nil
+                }
+                return true
+            }
+            return inFence
+        }
+
+        LineHelpers.enumerateLines(in: text) { line in
+            if insideFence(line) { return }
+            if let key = ReferenceLabels.definitionKey(in: line.content) {
+                defined.insert(key)
+            }
+        }
+        guard !defined.isEmpty else { return [] }
+
+        let code = inlineCodeRanges(in: text)
+        var ranges: [NSRange] = []
+        inFence = false
+        fenceChar = nil
+        LineHelpers.enumerateLines(in: text) { line in
+            if insideFence(line) { return }
+            for shortcut in ReferenceLabels.shortcuts(in: line.content) where defined.contains(shortcut.key) {
+                let range = NSRange(
+                    location: line.contentRange.location + shortcut.range.location,
+                    length: shortcut.range.length
+                )
+                if code.contains(where: { NSIntersectionRange($0, range).length > 0 }) { continue }
+                ranges.append(range)
+            }
+        }
+        return ranges
+    }
+
+    private static func inlineCodeRanges(in text: String) -> [NSRange] {
+        let ns = text as NSString
+        guard let regex = try? NSRegularExpression(pattern: #"`[^`\n]+`"#) else { return [] }
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map(\.range)
     }
 
     /// Closed `<!-- -->` ranges. Comments inside a fenced code body stay code.
