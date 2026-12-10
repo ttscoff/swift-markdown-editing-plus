@@ -137,13 +137,17 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(tab("Pick one: red | green | blue‸"), "NIL")
         XCTAssertEqual(tab("name | color‸\n--- | ---\nred | blue"), "NIL")
         XCTAssertEqual(tab("> | a | ‸b |"), "NIL")
-        XCTAssertEqual(tab("  ‸| a | b |"), "NIL")
+        XCTAssertEqual(tab(" ‸ | a | b |"), "NIL")
         let fence = String(repeating: "`", count: 3)
         XCTAssertEqual(tab(fence + "\n| a | ‸b |\n" + fence), "NIL")
     }
 
     func testTabMovesToTheNextCell() {
         XCTAssertEqual(tab("| a‸a | b |"), "| aa | ‸b |")
+    }
+
+    func testTabFromTheOpeningPipeMovesToTheNextCell() {
+        XCTAssertEqual(tab("|‸ a | b |"), "| a | ‸b |")
     }
 
     func testTabFromASelectionInsideOneCellMoves() {

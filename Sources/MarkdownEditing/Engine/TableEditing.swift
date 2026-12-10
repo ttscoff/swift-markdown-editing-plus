@@ -40,8 +40,8 @@ extension TableEditing {
             let line = LineHelpers.line(in: context.text, containing: caret)
             guard let origin = lineRow(line) else { return nil }
             let local = caret - line.range.location
-            // The opening pipe sits at the indent boundary. A caret on it is outside the row.
-            guard local > (origin.row.indent as NSString).length else { return nil }
+            // The opening pipe sits at the indent boundary. A caret on it is inside the first cell.
+            guard local >= (origin.row.indent as NSString).length else { return nil }
             guard let span = TableEditing.span(in: origin.spans, containing: local, end: nil) else { return nil }
 
             if context.selectedRange.length > 0 {
