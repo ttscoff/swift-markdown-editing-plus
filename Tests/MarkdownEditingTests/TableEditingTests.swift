@@ -106,4 +106,81 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(padded[0].cells[1].content, "")
         XCTAssertNotNil(padded[1].cells[1].separator)
     }
+
+    private func parse(_ marked: String, file: StaticString = #filePath, line: UInt = #line) -> (String, NSRange) {
+        let ns = marked as NSString
+        let marker = ns.range(of: "‸")
+        XCTAssertNotEqual(marker.location, NSNotFound, file: file, line: line)
+        let text = ns.replacingCharacters(in: marker, with: "")
+        return (text, NSRange(location: marker.location, length: 0))
+    }
+
+    private func render(_ edit: TextEdit?, _ text: String) -> String {
+        guard let edit else { return "NIL" }
+        let replaced = (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement) as NSString
+        return replaced.replacingCharacters(
+            in: NSRange(location: edit.selectedRange.location, length: 0),
+            with: "‸"
+        )
+    }
+
+    private func tab(_ marked: String, backtab: Bool = false) -> String {
+        let (text, range) = parse(marked)
+        let edit = TableEditing.tab(
+            in: EditingContext(text: text, selectedRange: range),
+            backtab: backtab
+        )
+        return render(edit, text)
+    }
+
+    func testTabDeclinesOutsideATable() {
+        XCTAssertEqual(tab("Pick one: red | green | blue‸"), "NIL")
+        XCTAssertEqual(tab("name | color‸\n--- | ---\nred | blue"), "NIL")
+        XCTAssertEqual(tab("> | a | ‸b |"), "NIL")
+        XCTAssertEqual(tab("  ‸| a | b |"), "NIL")
+        let fence = String(repeating: "`", count: 3)
+        XCTAssertEqual(tab(fence + "\n| a | ‸b |\n" + fence), "NIL")
+    }
+
+    func testTabMovesToTheNextCell() {
+        XCTAssertEqual(tab("| a‸a | b |"), "| aa | ‸b |")
+    }
+
+    func testTabFromASelectionInsideOneCellMoves() {
+        let text = "| aa | b |"
+        let edit = TableEditing.tab(
+            in: EditingContext(text: text, selectedRange: NSRange(location: 2, length: 2)),
+            backtab: false
+        )
+        XCTAssertEqual(render(edit, text), "| aa | ‸b |")
+        XCTAssertFalse(edit?.replacement.contains("aa") == false)
+    }
+
+    func testSelectionAcrossAPipeDeclines() {
+        let text = "| aa | b |"
+        let edit = TableEditing.tab(
+            in: EditingContext(text: text, selectedRange: NSRange(location: 2, length: 5)),
+            backtab: false
+        )
+        XCTAssertNil(edit)
+    }
+
+    func testTabOnAnAlignedTableOnlyMovesTheCaret() {
+        let marked = "| a‸   | b   |\n| --- | --- |"
+        let (text, range) = parse(marked)
+        let edit = TableEditing.tab(
+            in: EditingContext(text: text, selectedRange: range),
+            backtab: false
+        )
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.range.length, 0)
+        XCTAssertEqual(render(edit, text), "| a   | ‸b   |\n| --- | --- |")
+    }
+
+    func testShiftTabMovesToThePreviousCell() {
+        XCTAssertEqual(
+            tab("| aa | ‸b |", backtab: true),
+            "| ‸aa | b |"
+        )
+    }
 }
