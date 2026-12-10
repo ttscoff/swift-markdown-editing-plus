@@ -68,32 +68,44 @@ final class CaretStyleTests: XCTestCase {
 
     func testUnderlineSitsOnTheBaseline() {
         let filled = fill(paint(CaretStyle(shape: .underline)))
-        XCTAssertEqual(filled?.0, CGRect(x: 10, y: 31, width: 12, height: 1))
+        XCTAssertEqual(filled?.0, CGRect(x: 10, y: 30, width: 12, height: 2))
+        let tall = fill(paint(
+            CaretStyle(shape: .underline),
+            layout: layout(height: 32, baseline: 48)
+        ))
+        XCTAssertEqual(tall?.0, CGRect(x: 10, y: 44, width: 12, height: 4))
     }
 
     func testMissingNextInsertionUsesTheSpaceWidth() {
         let filled = fill(paint(
-            CaretStyle(shape: .block),
+            CaretStyle(shape: .underline),
             layout: layout(next: nil, space: 8)
         ))
-        XCTAssertEqual(filled?.0, CGRect(x: 10, y: 20, width: 8, height: 16))
+        XCTAssertEqual(filled?.0, CGRect(x: 10, y: 30, width: 8, height: 2))
     }
 
     func testNarrowSpanIsAtLeastOnePoint() {
         let filled = fill(paint(
-            CaretStyle(shape: .block),
+            CaretStyle(shape: .underline),
             layout: layout(next: 10.2, space: 0.2)
         ))
         XCTAssertEqual(filled?.0.width ?? 0, 1, accuracy: 0.000_001)
     }
 
-    func testHalfBlockAndBlock() {
-        let half = fill(paint(CaretStyle(shape: .halfBlock)))
-        let block = fill(paint(CaretStyle(shape: .block)))
-        XCTAssertEqual(half?.0, CGRect(x: 10, y: 20, width: 6, height: 16))
-        XCTAssertEqual(block?.0, CGRect(x: 10, y: 20, width: 12, height: 16))
+    func testBlockIsAThickBarIndependentOfTheNextCharacter() {
+        let narrow = fill(paint(CaretStyle(shape: .block), layout: layout(next: 11)))
+        let wide = fill(paint(CaretStyle(shape: .block), layout: layout(next: 40)))
+        XCTAssertEqual(narrow?.0, CGRect(x: 10, y: 20, width: 4, height: 16))
+        XCTAssertEqual(wide?.0, narrow?.0)
+        let half = fill(paint(CaretStyle(shape: .halfBlock), layout: layout(next: 40)))
+        XCTAssertEqual(half?.0, CGRect(x: 10, y: 20, width: 2, height: 16))
         XCTAssertEqual(half?.2 ?? -1, 0.5, accuracy: 0.000_001)
-        XCTAssertEqual(block?.2 ?? -1, 0.5, accuracy: 0.000_001)
+        XCTAssertEqual(narrow?.2 ?? -1, 0.5, accuracy: 0.000_001)
+        let tall = fill(paint(
+            CaretStyle(shape: .block),
+            layout: layout(height: 32, baseline: 48, next: 12)
+        ))
+        XCTAssertEqual(tall?.0, CGRect(x: 10, y: 20, width: 8, height: 32))
     }
 
     func testNilColorUsesTheInsertionPointColor() {
@@ -135,10 +147,12 @@ final class CaretStyleTests: XCTestCase {
 
     func testSpanRunningLeftHasAPositiveWidth() {
         let sample = layout(insertionX: 20, next: 8)
+        let underline = fill(paint(CaretStyle(shape: .underline), layout: sample))
         let block = fill(paint(CaretStyle(shape: .block), layout: sample))
         let half = fill(paint(CaretStyle(shape: .halfBlock), layout: sample))
-        XCTAssertEqual(block?.0, CGRect(x: 8, y: 20, width: 12, height: 16))
-        XCTAssertEqual(half?.0, CGRect(x: 14, y: 20, width: 6, height: 16))
+        XCTAssertEqual(underline?.0, CGRect(x: 8, y: 30, width: 12, height: 2))
+        XCTAssertEqual(block?.0, CGRect(x: 16, y: 20, width: 4, height: 16))
+        XCTAssertEqual(half?.0, CGRect(x: 18, y: 20, width: 2, height: 16))
     }
 
     func testEmptyLineFragmentDrawsNothing() {

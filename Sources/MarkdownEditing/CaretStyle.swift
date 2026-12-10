@@ -84,6 +84,11 @@ public enum CaretPaint: Sendable, Equatable {
 }
 
 public enum CaretPainter {
+    /// The rect `caretPaint` fills for this shape, before focus and motion. Used to invalidate a thick bar.
+    static func paintedRect(shape: CaretStyle.Shape, layout: CaretLayout) -> CGRect {
+        rect(for: shape, layout: layout)
+    }
+
     public static func caretPaint(
         style: CaretStyle,
         layout: CaretLayout,
@@ -134,23 +139,25 @@ public enum CaretPainter {
                 height: layout.fragment.height
             )
         case .underline:
-            let span = spanRect(layout: layout, fraction: 1, y: layout.baseline - 1, height: 1)
-            return span
+            // A 1-point stroke disappears into the baseline. An eighth of the line, at least 2 points, stays visible.
+            let thickness = max(2, (layout.fragment.height / 8).rounded())
+            return spanRect(layout: layout, fraction: 1, y: layout.baseline - thickness, height: thickness)
         case .halfBlock:
-            return spanRect(
-                layout: layout,
-                fraction: 0.5,
-                y: layout.fragment.minY,
-                height: layout.fragment.height
-            )
+            return blockBar(layout: layout, fraction: 0.5)
         case .block:
-            return spanRect(
-                layout: layout,
-                fraction: 1,
-                y: layout.fragment.minY,
-                height: layout.fragment.height
-            )
+            return blockBar(layout: layout, fraction: 1)
         }
+    }
+
+    /// A block is a thick vertical bar, not the next character. Proportional faces would otherwise
+    /// jump from a hairline on "i" to a slab on "W". The width is a quarter of the line, at least 4 points.
+    /// A half block is half of that. The bar grows toward the next insertion point.
+    private static func blockBar(layout: CaretLayout, fraction: CGFloat) -> CGRect {
+        let full = max(4, (layout.fragment.height * 0.25).rounded())
+        let width = fraction < 1 ? max(2, (full * fraction).rounded()) : full
+        let towardLeft = (layout.nextInsertionX ?? (layout.insertionX + 1)) < layout.insertionX
+        let x = towardLeft ? layout.insertionX - width : layout.insertionX
+        return CGRect(x: x, y: layout.fragment.minY, width: width, height: layout.fragment.height)
     }
 
     /// Positive width. A next insertion to the left of the caret still yields a positive rect.

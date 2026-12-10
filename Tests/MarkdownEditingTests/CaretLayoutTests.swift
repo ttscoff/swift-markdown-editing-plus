@@ -30,6 +30,40 @@ final class CaretLayoutTests: XCTestCase {
         XCTAssertNil(harness.textView.caretLayout(at: end)?.nextInsertionX)
     }
 
+    func testThinCaretInvalidationCoversTheCharacter() {
+        let spy = CaretDisplaySpy(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
+        let harness = MultiCursorHarness("Waffle", textView: spy)
+        harness.textView.font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        harness.controller.configuration.setCaretStyle(CaretStyle(shape: .block, motion: .steady))
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        harness.textView.layoutSubtreeIfNeeded()
+        harness.textView.draw(harness.textView.bounds)
+        let layout = harness.textView.caretLayout(at: 0)
+        let span = (layout?.nextInsertionX ?? 0) - (layout?.insertionX ?? 0)
+        XCTAssertGreaterThan(span, 2)
+        let origin = harness.textView.textContainerOrigin
+        let thin = NSRect(
+            x: (layout?.insertionX ?? 0) + origin.x,
+            y: (layout?.fragment.minY ?? 0) + origin.y,
+            width: 1,
+            height: layout?.fragment.height ?? 0
+        )
+        let expanded = harness.textView.expandedCaretDirtyRect(thin)
+        XCTAssertGreaterThanOrEqual(expanded.width, span)
+        spy.displayRects.removeAll()
+        harness.textView.draw(thin)
+        XCTAssertTrue(spy.displayRects.contains { $0.width >= span })
+    }
+
+    func testSystemCaretInvalidationStaysNarrow() {
+        let harness = MultiCursorHarness("Waffle")
+        harness.textView.font = NSFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        harness.textView.layoutSubtreeIfNeeded()
+        harness.textView.draw(harness.textView.bounds)
+        let thin = NSRect(x: 5, y: 0, width: 1, height: 17)
+        XCTAssertEqual(harness.textView.expandedCaretDirtyRect(thin), thin)
+    }
+
     func testCaretInsideAWordPointsAtTheNextInsertion() {
         let harness = MultiCursorHarness("ab")
         harness.textView.layoutSubtreeIfNeeded()
@@ -60,6 +94,26 @@ final class CaretLayoutTests: XCTestCase {
         harness.textView.setSelectedRange(NSRange(location: 2, length: 0))
         let wide = spy.displayRects.filter { $0.width > 2 }
         XCTAssertGreaterThanOrEqual(wide.count, 2)
+    }
+
+    func testBlinkTimerFollowsABoundStyleOnDraw() {
+        let harness = MultiCursorHarness("ab")
+        harness.textView.layoutSubtreeIfNeeded()
+        harness.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        harness.controller.configuration.bindCaretStyle {
+            CaretStyle(shape: .block, motion: .blink)
+        }
+        harness.textView.draw(harness.textView.bounds)
+        XCTAssertTrue(harness.textView.isCaretBlinkRunning)
+        XCTAssertTrue(harness.textView.isCustomCaretBlinkOn)
+        harness.textView.toggleCustomCaretBlink()
+        XCTAssertFalse(harness.textView.isCustomCaretBlinkOn)
+        harness.controller.configuration.bindCaretStyle {
+            CaretStyle(shape: .block, motion: .steady)
+        }
+        harness.textView.draw(harness.textView.bounds)
+        XCTAssertFalse(harness.textView.isCaretBlinkRunning)
+        XCTAssertTrue(harness.textView.isCustomCaretBlinkOn)
     }
 
     func testPulseTimerFollowsABoundStyleOnDraw() {
