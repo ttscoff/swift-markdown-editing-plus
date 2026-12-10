@@ -31,6 +31,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.2] - 2026-12-09
+
+### Changed
+
+- **Block caret** keeps one width on every letter, so a proportional font does not resize it
+
+### New
+
+- **Shift-Left and Shift-Right** select at every caret. Option-Shift selects a word, Command-Shift selects to the line ends, and the selection stops at the line break.
+- **Shortcuts** can be replaced or cleared. The chords in the table stay the defaults.
+- **Settings** records a shortcut for each command, and Clear gives that key back.
+- **HTML tag closing** fills in the nearest open tag when you type / right after <.
+- **Caret style** draws the insertion caret as a bar, underline, half block, or block, with its own color and blink, steady, or pulse motion
+- **Caret style editor** is a SwiftUI form a host can bind to shape, color, and motion
+- Demo **Caret** settings choose the insertion caret's shape, color, and motion
+- **Caret style** sets the insertion caret to a bar, underline, half block, or block, with its own color. The system bar stays until a host sets a style.
+- **Caret motion** is blink, steady, or pulse. Blink hides the caret for half a second. Pulse fades over one second and stays steady when Reduce Motion is on.
+- A **block caret** is a thick bar that keeps the same width on every letter. A half block is half that thickness, and both draw at 50% opacity.
+- An **underline caret** is as wide as the next character.
+- Extra carets share the **caret style** with the main caret.
+- Demo **Settings** includes a Caret section for shape, color, and motion.
+
+### Fixed
+
+- **Blockquote shortcuts** stay greater-than and less-than when recorded again.
+- **HTML tag closing** still finds the open tag when an attribute contains an emoji, and leaves the start of a comment alone.
+- **HTML tag closing** ignores a tag that only appears inside an unfinished attribute.
+- **Increase heading** still works with Option-Command-Plus.
+- **Caret blink** clears a wide caret when the main range is a selection
+- **HTML tag closing** still sees a comment or code span after an unfinished tag whose quote has closed.
+- **Caret** redraws only when its blink phase changes, and a style change hops to the main actor without assuming it is already there
+- **Caret** stops pulsing when the editor configuration is replaced
+- **HTML tag closing** does not close a tag while the caret is in a comment, code span, or fence that follows an unfinished tag.
+- **Caret** clears the old block when the insertion point moves, and Pulse starts when a bound style redraws
+- **Caret blink** hides and shows the caret every half second
+- **Caret** draws the whole underline and block instead of a one-point sliver
+
 ## [1.0.1] - 2026-12-09
 
 ### Changed
@@ -118,5 +155,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.2]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.2
 [1.0.1]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.1
 [1.0.0]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.0
