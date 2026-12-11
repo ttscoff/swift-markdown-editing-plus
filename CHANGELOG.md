@@ -34,6 +34,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.5] - 2026-12-10
+
+### Changed
+
+- **Return** in table editing moves to the first cell of the next row, skipping the alignment row
+
+### New
+
+- **Option-Command-Right** moves to the start of the next sentence, and Option-Command-Left moves to the start of this sentence or the previous one when the caret is already there. On by default
+- **Command-D** checks every selected task line, and clears them when every box is already checked. A mix is checked, and the next press clears them. A task inside a code fence is left alone. On by default
+- Detected **tables** draw in a monospaced face when syntax highlighting is on, so padded columns stay aligned. On by default
+- With **table editing** on, Command-Return inserts a blank row below the current row and Shift-Command-Return inserts one above. The alignment row stays under the header
+
+### Improved
+
+- **Tab** on a line that is only an opening pipe and a word inserts the next pipe and the closing pipe, and further tabs add columns
+- **Table padding** follows the alignment row, so a ---: column is right-aligned and a :---: column is centered. Cleanup and live realignment both do this
+
+### Fixed
+
+- **Keyboard symbols** and emoji stay visible when the face has no glyph for them, drawn with Apple Symbols and then Apple Color Emoji
+- The demo has a **bundle id** and reports the text view as the focused accessibility element, so a completion tool can find the caret
+- Switching a **table** to that monospaced face no longer draws the wrong glyphs
+- A **reference label** you are still typing is not offered as its own completion, so the next letter stays inside the brackets
+
 ## [1.0.4] - 2026-12-10
 
 ### Changed
@@ -210,6 +235,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.5]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.5
 [1.0.4]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.4
 [1.0.3]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.3
 [1.0.2]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.2
