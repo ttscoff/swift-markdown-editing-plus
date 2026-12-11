@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.8] - 2026-12-11
+
+### Changed
+
+- A host app can use the library with a minimum of **macOS 12**
+
 ## [1.0.7] - 2026-12-11
 
 ### Changed
@@ -271,6 +277,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.8]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.8
 [1.0.7]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.7
 [1.0.6]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.6
 [1.0.5]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.5
