@@ -46,6 +46,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
 
     // nvALT extras
     case taskLists
+    /// ⌘D checks the task lines in the selection, or clears them when every box is already checked.
+    case markTaskDone
     case checkboxClick
     case tabMagicLink
     case referenceCompletion
@@ -63,6 +65,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
 
     // Presentation
     case syntaxHighlighting
+    /// A detected table is drawn in the monospaced code face so padded columns line up.
+    case tableMonospace
     case showInvisibles
     case highlightGremlins
     case lineNumbers
@@ -100,6 +104,7 @@ extension MarkdownEditingFeature {
              .sentenceNavigation,
              .semanticSelection,
              .taskLists,
+             .markTaskDone,
              .checkboxClick,
              .tabMagicLink,
              .referenceCompletion,
@@ -113,7 +118,8 @@ extension MarkdownEditingFeature {
              .headerContinuation,
              .tableRowContinuation,
              .multipleCursors,
-             .codeSpellingExclusion:
+             .codeSpellingExclusion,
+             .tableMonospace:
             return true
         case .bracePairing,
              .highlightWrap,

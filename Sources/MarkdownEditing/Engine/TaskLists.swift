@@ -42,6 +42,34 @@ public enum TaskLists {
         )
     }
 
+    /// Check every task line the selection covers.
+    /// When every one of those boxes is already checked, clear them instead.
+    /// A plain line, or a task inside a fence, is left as it is. Nil when the
+    /// selection covers no task line.
+    public static func markDone(in context: EditingContext) -> TextEdit? {
+        let lines = coveredLines(in: context)
+        let tasks = lines.filter { isTaskLine($0, in: context.text) }
+        guard !tasks.isEmpty else { return nil }
+        let markChecked = tasks.contains { task in
+            guard let match = LineHelpers.listMatch(in: task.content),
+                  case .task(let checked, _) = match.kind else {
+                return false
+            }
+            return !checked
+        }
+
+        let ns = context.text as NSString
+        let start = lines[0].range.location
+        let end = NSMaxRange(lines[lines.count - 1].range)
+        let span = NSRange(location: start, length: end - start)
+        let replacement = lines.map { line -> String in
+            let original = ns.substring(with: line.range)
+            return rewritten(line, original: original, markChecked: markChecked, in: context.text)
+        }.joined()
+        guard replacement != ns.substring(with: span) else { return nil }
+        return TextEdit(range: span, replacement: replacement, selectedRange: context.selectedRange)
+    }
+
     /// Toggle checkbox at a character index (click on `[ ]` / `[x]`).
     public static func toggleCheckbox(at location: Int, in context: EditingContext) -> TextEdit? {
         let line = LineHelpers.line(in: context.text, containing: location)
@@ -82,5 +110,58 @@ public enum TaskLists {
             location: line.range.location + indentLength + boxInBody.location,
             length: boxInBody.length
         )
+    }
+
+    private static func coveredLines(in context: EditingContext) -> [LineInfo] {
+        let ns = context.text as NSString
+        let selection = context.selectedRange
+        let startLine = LineHelpers.line(in: context.text, containing: selection.location)
+        let endLocation = max(selection.location, NSMaxRange(selection) - (selection.length > 0 ? 1 : 0))
+        let endLine = LineHelpers.line(in: context.text, containing: endLocation)
+        var lines: [LineInfo] = []
+        var pos = startLine.range.location
+        while pos <= endLine.range.location && pos < ns.length {
+            let info = LineHelpers.line(in: context.text, containing: pos)
+            lines.append(info)
+            let next = NSMaxRange(info.range)
+            if next <= pos { break }
+            if info.range.location >= endLine.range.location { break }
+            pos = next
+        }
+        if lines.isEmpty {
+            lines = [startLine]
+        }
+        return lines
+    }
+
+    private static func isTaskLine(_ line: LineInfo, in text: String) -> Bool {
+        guard !LineHelpers.locationIsInsideFence(in: text, location: line.range.location),
+              let match = LineHelpers.listMatch(in: line.content),
+              case .task = match.kind else {
+            return false
+        }
+        return checkboxRange(in: line) != nil
+    }
+
+    /// Swaps the mark inside `[ ]` / `[x]` / `[X]` and leaves every other character.
+    private static func rewritten(
+        _ line: LineInfo,
+        original: String,
+        markChecked: Bool,
+        in text: String
+    ) -> String {
+        guard isTaskLine(line, in: text),
+              let match = LineHelpers.listMatch(in: line.content),
+              case .task(let checked, _) = match.kind,
+              checked != markChecked,
+              let box = checkboxRange(in: line) else {
+            return original
+        }
+        let local = box.location - line.range.location + 1
+        let ns = original as NSString
+        guard local >= 0, local < ns.length else { return original }
+        let mutable = NSMutableString(string: original)
+        mutable.replaceCharacters(in: NSRange(location: local, length: 1), with: markChecked ? "x" : " ")
+        return mutable as String
     }
 }

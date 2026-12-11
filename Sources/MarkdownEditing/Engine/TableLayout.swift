@@ -112,9 +112,34 @@ enum TableLayout {
         }
     }
 
+    enum ColumnAlignment {
+        case left, center, right
+    }
+
     static func format(_ rows: [Row]) -> String {
         let widths = columnWidths(rows)
-        return rows.map { formatLine($0, widths: widths) }.joined(separator: "\n")
+        let alignments = columnAlignments(rows, count: widths.count)
+        return rows.map { formatLine($0, widths: widths, alignments: alignments) }.joined(separator: "\n")
+    }
+
+    /// The first separator cell in a column sets its alignment. A column with none stays left.
+    static func columnAlignments(_ rows: [Row], count: Int) -> [ColumnAlignment] {
+        var alignments = Array(repeating: ColumnAlignment.left, count: count)
+        var seen = Array(repeating: false, count: count)
+        for row in rows {
+            for (index, cell) in row.cells.enumerated() where index < count {
+                guard !seen[index], let separator = cell.separator else { continue }
+                seen[index] = true
+                alignments[index] = alignment(of: separator)
+            }
+        }
+        return alignments
+    }
+
+    static func alignment(of separator: Separator) -> ColumnAlignment {
+        if separator.leftColon, separator.rightColon { return .center }
+        if separator.rightColon { return .right }
+        return .left
     }
 
     static func columnWidths(_ rows: [Row]) -> [Int] {
@@ -135,14 +160,18 @@ enum TableLayout {
         return widths
     }
 
-    static func formatLine(_ row: Row, widths: [Int]) -> String {
+    static func formatLine(_ row: Row, widths: [Int], alignments: [ColumnAlignment]) -> String {
         let rendered = row.cells.enumerated().map { index, cell in
-            render(cell, width: index < widths.count ? widths[index] : cell.content.count)
+            render(
+                cell,
+                width: index < widths.count ? widths[index] : cell.content.count,
+                alignment: index < alignments.count ? alignments[index] : .left
+            )
         }
         return row.indent + "|" + rendered.joined(separator: "|") + "|"
     }
 
-    static func render(_ cell: Cell, width: Int) -> String {
+    static func render(_ cell: Cell, width: Int, alignment: ColumnAlignment) -> String {
         if let separator = cell.separator {
             let markers = (separator.leftColon ? 1 : 0) + (separator.rightColon ? 1 : 0)
             let dashes = max(3, width - markers)
@@ -151,10 +180,23 @@ enum TableLayout {
                 + (separator.rightColon ? ":" : "")
             return " " + body + " "
         }
-        let shortfall = width - cell.content.count
-        let padded = shortfall > 0
-            ? cell.content + String(repeating: " ", count: shortfall)
-            : cell.content
+        let shortfall = max(0, width - cell.content.count)
+        let leading: Int
+        let trailing: Int
+        switch alignment {
+        case .left:
+            leading = 0
+            trailing = shortfall
+        case .right:
+            leading = shortfall
+            trailing = 0
+        case .center:
+            leading = shortfall / 2
+            trailing = shortfall - leading
+        }
+        let padded = String(repeating: " ", count: leading)
+            + cell.content
+            + String(repeating: " ", count: trailing)
         return " " + padded + " "
     }
 }

@@ -383,7 +383,7 @@ extension MarkdownEditingFeature {
             .sentenceNavigation, .semanticSelection
         ]),
         ("nvALT extras", [
-            .taskLists, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion,
+            .taskLists, .markTaskDone, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion,
             .wikiCompletion, .wikiLinkPairing
         ]),
         ("Commands", [
@@ -391,7 +391,7 @@ extension MarkdownEditingFeature {
             .cleanupSmartTypography
         ]),
         ("Presentation", [
-            .syntaxHighlighting, .showInvisibles, .highlightGremlins, .lineNumbers,
+            .syntaxHighlighting, .tableMonospace, .showInvisibles, .highlightGremlins, .lineNumbers,
             .codeSpellingExclusion
         ])
     ]

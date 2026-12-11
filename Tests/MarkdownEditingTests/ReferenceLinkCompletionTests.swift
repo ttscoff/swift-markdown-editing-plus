@@ -101,6 +101,34 @@ final class ReferenceLinkCompletionTests: XCTestCase {
         XCTAssertEqual(ReferenceLinkCompletion.context(in: text, at: caret).kind, .none)
     }
 
+    func testDefinitionBeingTypedIsNotItsOwnCandidate() {
+        let text = "[f]"
+        let caret = (text as NSString).range(of: "]").location
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(
+                in: text,
+                kind: .definition,
+                query: "f",
+                caret: caret
+            ),
+            []
+        )
+    }
+
+    func testDefinitionStillOffersAShortcutFromAnotherLine() {
+        let text = "See [foo] in the paragraph.\n\n[f]"
+        let caret = (text as NSString).range(of: "\n\n[f]").location + 4
+        XCTAssertEqual(
+            ReferenceLinkCompletion.candidates(
+                in: text,
+                kind: .definition,
+                query: "f",
+                caret: caret
+            ),
+            ["foo"]
+        )
+    }
+
     func testTaskCheckboxIsNotAShortcutReference() {
         let text = "- [x] done\n\n["
         XCTAssertEqual(
@@ -311,6 +339,21 @@ final class LinkCompletionDeletionTests: XCTestCase {
             isFinal: true
         )
         XCTAssertTrue(view.string.hasSuffix("[^fn1]: "), view.string.debugDescription)
+    }
+
+    func testContinuingANewDefinitionKeepsTheNextLetterInsideTheBrackets() {
+        let harness = ShortcutHarness("")
+        let view = harness.textView
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        view.insertText("[", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        view.insertText("f", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        view.insertText("a", replacementRange: view.selectedRange())
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertEqual(view.string, "[fa]")
+        XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 0))
     }
 
     func testContinuingAFootnoteIdDoesNotCloseTheDefinition() {

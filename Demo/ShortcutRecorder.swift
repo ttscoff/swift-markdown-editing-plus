@@ -62,6 +62,7 @@ extension MarkdownEditingCommand {
         case .increaseBlockquote: return "Increase blockquote"
         case .decreaseBlockquote: return "Decrease blockquote"
         case .toggleTask: return "Toggle task"
+        case .markTaskDone: return "Mark tasks done"
         case .moveBlockUp: return "Move block up"
         case .moveBlockDown: return "Move block down"
         case .nextSentence: return "Next sentence"

@@ -25,9 +25,9 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(
             TableLayout.format(rows),
             """
-            | a    | bb    |
+            | a    |  bb   |
             | :--- | :---: | ---: |
-            | ccc  | d     |
+            | ccc  |   d   |
             """
         )
     }
@@ -58,6 +58,22 @@ final class TableEditingTests: XCTestCase {
         XCTAssertNil(TableLayout.outerRow("red | green | blue"))
         XCTAssertNil(TableLayout.outerRow("> | a | b |"))
         XCTAssertNil(TableLayout.outerRow("|"))
+    }
+
+    func testCleanupPadsCellsToTheAlignmentRow() {
+        let ctx = EditingContext(
+            text: "| item | price |\n| --- | ---: |\n| milk | 2 |\n| bread | 12 |",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        XCTAssertEqual(
+            CleanupCommands.cleanupTables(in: ctx)?.replacement,
+            """
+            | item  | price |
+            | ----- | ----: |
+            | milk  |     2 |
+            | bread |    12 |
+            """
+        )
     }
 
     func testCleanupStillAlignsAndKeepsColons() {
@@ -202,6 +218,22 @@ final class TableEditingTests: XCTestCase {
         )
     }
 
+    func testTabOnAnOpeningPipeStartsTheRow() {
+        XCTAssertEqual(tab("| word‸"), "| word |‸  |")
+        XCTAssertEqual(tab("| word |‸  |"), "| word |  |‸  |")
+        XCTAssertEqual(tab("  | word‸"), "  | word |‸  |")
+        XCTAssertEqual(tab("| word‸\nnext"), "| word |‸  |\nnext")
+    }
+
+    func testTabOnAnOpeningPipeWithoutAWordDoesNothing() {
+        XCTAssertEqual(tab("|‸"), "NIL")
+        XCTAssertEqual(tab("|   ‸"), "NIL")
+        XCTAssertEqual(tab("hello | word‸"), "NIL")
+        XCTAssertEqual(tab("| word‸", backtab: true), "NIL")
+        let fence = String(repeating: "`", count: 3)
+        XCTAssertEqual(tab(fence + "\n| word‸\n" + fence), "NIL")
+    }
+
     func testTabOnTheLastCellAddsAColumn() {
         XCTAssertEqual(
             tab("| a | ‸b |\n| --- | --- |\n| c | d |"),
@@ -256,7 +288,7 @@ final class TableEditingTests: XCTestCase {
         )
         XCTAssertEqual(
             pressReturn("| a | ‸b |"),
-            "| a   | b   |\n| --- | --- |\n|     |‸     |"
+            "| a   | b   |\n| --- | --- |\n|‸     |     |"
         )
     }
 
@@ -271,6 +303,17 @@ final class TableEditingTests: XCTestCase {
         XCTAssertEqual(
             pressReturn("| ‸a | b |\n| one | two |"),
             "| a   | b   |\n| --- | --- |\n| ‸one | two |"
+        )
+    }
+
+    func testReturnFromALaterCellLandsInTheFirstCell() {
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| one | ‸two |\n| three | four |"),
+            "| a     | b    |\n| ----- | ---- |\n| one   | two  |\n| ‸three | four |"
+        )
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --- |\n| one | ‸two |"),
+            "| a   | b   |\n| --- | --- |\n| one | two |\n|‸     |     |"
         )
     }
 
@@ -326,15 +369,82 @@ final class TableEditingTests: XCTestCase {
             pressReturn("| a | b |\n| --‸- | --- |\n| one | two |"),
             "| a   | b   |\n| --- | --- |\n| ‸one | two |"
         )
+        XCTAssertEqual(
+            pressReturn("| a | b |\n| --- | --‸- |\n| one | two |"),
+            "| a   | b   |\n| --- | --- |\n| ‸one | two |"
+        )
     }
 
-    func testCommandReturnUsesTheLastCell() {
-        let (text, range) = parse("| ‸a | b |\n| --- | --- |\n| one | two |")
-        let edit = TableEditing.commandReturn(in: EditingContext(text: text, selectedRange: range))
+    func testCommandReturnInsertsARowBelowAndShiftsTheNextRow() {
+        let below = commandReturn("| a | b |\n| --- | --- |\n| ‸one | two |\n| three | four |", above: false)
         XCTAssertEqual(
-            render(edit, text),
-            "| a   | b   |\n| --- | --- |\n| one | ‸two |"
+            below,
+            """
+            | a     | b    |
+            | ----- | ---- |
+            | one   | two  |
+            |‸       |      |
+            | three | four |
+            """
         )
+        let fromHeader = commandReturn("| ‸a | b |\n| --- | --- |\n| one | two |", above: false)
+        XCTAssertEqual(
+            fromHeader,
+            """
+            | a   | b   |
+            | --- | --- |
+            |‸     |     |
+            | one | two |
+            """
+        )
+    }
+
+    func testShiftCommandReturnInsertsARowAbove() {
+        let aboveBody = commandReturn("| a | b |\n| --- | --- |\n| ‸one | two |\n| three | four |", above: true)
+        XCTAssertEqual(
+            aboveBody,
+            """
+            | a     | b    |
+            | ----- | ---- |
+            |‸       |      |
+            | one   | two  |
+            | three | four |
+            """
+        )
+        let aboveHeader = commandReturn("| ‸a | b |\n| --- | --- |\n| one | two |", above: true)
+        XCTAssertEqual(
+            aboveHeader,
+            """
+            |‸     |     |
+            | --- | --- |
+            | a   | b   |
+            | one | two |
+            """
+        )
+    }
+
+    private func returnKey(shift: Bool) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: shift ? [.shift, .command] : .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "\r",
+            charactersIgnoringModifiers: "\r",
+            isARepeat: false,
+            keyCode: 36
+        )!
+    }
+
+    private func commandReturn(_ marked: String, above: Bool) -> String {
+        let (text, range) = parse(marked)
+        let edit = TableEditing.insertRow(
+            in: EditingContext(text: text, selectedRange: range),
+            above: above
+        )
+        return render(edit, text)
     }
 
     func testCommandReturnOutsideATableIsNil() {
@@ -397,6 +507,40 @@ final class TableEditingTests: XCTestCase {
         let (controller, textView) = controller("| a | b |", caret: 3, tableEditing: true)
         XCTAssertFalse(controller.handleInsert("x"))
         XCTAssertEqual(textView.string, "| a | b |")
+    }
+
+    @MainActor
+    func testCommandReturnInATableInsertsOnlyWhenTheFlagIsOn() {
+        let source = "| a | b |\n| --- | --- |\n| one | two |\n| three | four |"
+        let caret = (source as NSString).range(of: "one").location
+
+        let (off, offView) = controller(source, caret: caret, tableEditing: false)
+        XCTAssertTrue(off.handleKeyDown(returnKey(shift: false)))
+        XCTAssertTrue(offView.string.hasPrefix("| a | b |\n| --- | --- |\n| one | two |\n|"))
+        XCTAssertFalse(offView.string.contains("| a     |"))
+
+        let (on, onView) = controller(source, caret: caret, tableEditing: true)
+        XCTAssertTrue(on.handleKeyDown(returnKey(shift: false)))
+        XCTAssertTrue(onView.string.hasPrefix("| a     | b    |\n| ----- | ---- |\n| one   | two  |\n|"))
+        XCTAssertTrue(onView.string.contains("| three | four |"))
+    }
+
+    @MainActor
+    func testShiftCommandReturnInATableInsertsOnlyWhenTheFlagIsOn() {
+        let source = "| a | b |\n| --- | --- |\n| one | two |"
+        let caret = (source as NSString).range(of: "one").location
+
+        let (off, offView) = controller(source, caret: caret, tableEditing: false)
+        XCTAssertTrue(off.handleKeyDown(returnKey(shift: true)))
+        XCTAssertTrue(offView.string.contains("\n\n| one | two |"))
+        XCTAssertTrue(offView.string.hasPrefix("| a | b |"))
+
+        let (on, onView) = controller(source, caret: caret, tableEditing: true)
+        XCTAssertTrue(on.handleKeyDown(returnKey(shift: true)))
+        XCTAssertEqual(
+            onView.string,
+            "| a   | b   |\n| --- | --- |\n|     |     |\n| one | two |"
+        )
     }
 
     @MainActor

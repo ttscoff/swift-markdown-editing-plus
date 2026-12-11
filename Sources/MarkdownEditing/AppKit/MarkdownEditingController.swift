@@ -576,6 +576,9 @@ public final class MarkdownEditingController: NSObject {
         case .blankLineAbove:
             clearMultiCursor()
             guard let context = context() else { return false }
+            if enabled(.tableEditing), let edit = TableEditing.insertRow(in: context, above: true) {
+                return apply(edit)
+            }
             return apply(NewlineBehavior.commandShiftReturn(in: context))
         case .cycleListMarker:
             return handleCommand(#selector(MarkdownTextView.markdownCycleListMarker(_:)))
@@ -591,6 +594,8 @@ public final class MarkdownEditingController: NSObject {
             return handleCommand(#selector(MarkdownTextView.markdownDecreaseBlockquote(_:)))
         case .toggleTask:
             return handleCommand(#selector(MarkdownTextView.markdownToggleTask(_:)))
+        case .markTaskDone:
+            return markTasksDone()
         case .moveBlockUp:
             return handleCommand(#selector(MarkdownTextView.markdownMoveBlockUp(_:)))
         case .moveBlockDown:
@@ -608,6 +613,15 @@ public final class MarkdownEditingController: NSObject {
         case .magicFootnote:
             return handleCommand(#selector(MarkdownTextView.markdownMagicFootnote(_:)))
         }
+    }
+
+    /// Checks the task lines covered by the selection. Declines when the feature
+    /// is off or the selection covers no task, so another binding can take ⌘D.
+    private func markTasksDone() -> Bool {
+        guard enabled(.markTaskDone), let context = context() else { return false }
+        guard let edit = TaskLists.markDone(in: context) else { return false }
+        clearMultiCursor()
+        return apply(edit)
     }
 
     /// Consumes the key while the feature is on, including when the caret is
@@ -774,7 +788,8 @@ public final class MarkdownEditingController: NSObject {
                 in: text,
                 kind: context.kind,
                 query: query,
-                extraIDs: extra
+                extraIDs: extra,
+                caret: NSMaxRange(context.range)
             )
         case .footnoteUsage, .footnoteDefinition:
             return ReferenceLinkCompletion.candidates(
@@ -843,6 +858,7 @@ public final class MarkdownEditingController: NSObject {
         if enabled(.syntaxHighlighting),
            (textView.string as NSString).length
             <= configuration.resolvedStyle().syntaxHighlightCharacterLimit {
+            highlighter?.monospaceTables = enabled(.tableMonospace)
             highlighter?.applyTypingFont(in: textView)
         }
         let current = textView.selectedRange()
@@ -1000,6 +1016,7 @@ public final class MarkdownEditingController: NSObject {
             }
             highlighter?.colors = syntaxColors
             highlighter?.presentationBaseFont = presentationBaseFont ?? textView.font
+            highlighter?.monospaceTables = enabled(.tableMonospace)
             if invisibles == nil {
                 invisibles = InvisiblesHighlighter()
             }

@@ -2,7 +2,10 @@ import Foundation
 
 public enum TableEditing {
     public static func tab(in context: EditingContext, backtab: Bool) -> TextEdit? {
-        guard let block = Block.find(in: context) else { return nil }
+        guard let block = Block.find(in: context) else {
+            if backtab { return nil }
+            return startRow(in: context)
+        }
         let columns = block.rows.map(\.cells.count).max() ?? 0
         var rows = TableLayout.rectangularize(block.rows)
         var grown = block
@@ -29,11 +32,67 @@ public enum TableEditing {
         return block.newline(in: context)
     }
 
+    /// Inserts a blank row below the current one. The following rows move down.
     public static func commandReturn(in context: EditingContext) -> TextEdit? {
-        guard var block = Block.find(in: context) else { return nil }
-        let columns = block.rows.map(\.cells.count).max() ?? 1
-        block.column = columns - 1
-        return block.newline(in: context)
+        insertRow(in: context, above: false)
+    }
+
+    /// Inserts a blank row above or below the caret's row. Returns nil outside a table.
+    /// The alignment row stays directly under the header.
+    public static func insertRow(in context: EditingContext, above: Bool) -> TextEdit? {
+        guard let block = Block.find(in: context) else { return nil }
+        return block.insertRow(above: above, in: context)
+    }
+
+    /// `| word` is not a row yet. Tab closes that cell, adds the row's closing
+    /// pipe, and leaves the caret in the new cell so the next Tab adds a column.
+    private static func startRow(in context: EditingContext) -> TextEdit? {
+        guard context.selectedRange.length == 0 else { return nil }
+        let caret = context.selectedRange.location
+        guard !LineHelpers.locationIsInsideFence(in: context.text, location: caret) else {
+            return nil
+        }
+        let line = LineHelpers.line(in: context.text, containing: caret)
+        let ns = line.content as NSString
+        let indent = LineHelpers.leadingWhitespace(of: line.content)
+        let indentLength = (indent as NSString).length
+        let local = caret - line.range.location
+        guard local >= indentLength, indentLength < ns.length else { return nil }
+        guard ns.character(at: indentLength) == 124 else { return nil }
+
+        var index = indentLength + 1
+        var slashes = 0
+        var hasWord = false
+        while index < ns.length {
+            let unit = ns.character(at: index)
+            if unit == 92 {
+                slashes += 1
+                index += 1
+                continue
+            }
+            if unit == 124, slashes % 2 == 0 { return nil }
+            if let scalar = UnicodeScalar(unit), !CharacterSet.whitespaces.contains(scalar) {
+                hasWord = true
+            }
+            slashes = 0
+            index += 1
+        }
+        guard hasWord else { return nil }
+
+        let inner = ns.substring(from: indentLength + 1)
+        let row = TableLayout.Row(
+            indent: indent,
+            cells: [TableLayout.Cell(raw: inner), .empty(separator: false)]
+        )
+        let block = Block(
+            range: line.range,
+            rows: [row],
+            trailingNewline: line.hasTrailingNewline,
+            row: 0,
+            column: 0,
+            offset: 0
+        )
+        return block.edit(in: context, row: 0, column: 1, offset: 0, atStart: true)
     }
 }
 
@@ -233,7 +292,7 @@ extension TableEditing.Block {
             if let destination = contentIndexes.first(where: { $0 > row }) {
                 var copy = self
                 copy.rows = rows
-                return copy.edit(in: context, row: destination, column: column, offset: 0, atStart: true)
+                return copy.edit(in: context, row: destination, column: 0, offset: 0, atStart: true)
             }
             let count = rows.map(\.cells.count).max() ?? 1
             rows.append(TableLayout.Row(
@@ -242,7 +301,7 @@ extension TableEditing.Block {
             ))
             var copy = self
             copy.rows = rows
-            return copy.edit(in: context, row: rows.count - 1, column: column, offset: 0, atStart: true)
+            return copy.edit(in: context, row: rows.count - 1, column: 0, offset: 0, atStart: true)
         }
 
         let firstContent = contentIndexes.first
@@ -262,7 +321,7 @@ extension TableEditing.Block {
             if let later {
                 var copy = self
                 copy.rows = rows
-                return copy.edit(in: context, row: later, column: column, offset: 0, atStart: true)
+                return copy.edit(in: context, row: later, column: 0, offset: 0, atStart: true)
             }
             rows.insert(
                 TableLayout.Row(indent: indent, cells: Array(repeating: TableLayout.Cell.empty(separator: false), count: count)),
@@ -270,7 +329,7 @@ extension TableEditing.Block {
             )
             var copy = self
             copy.rows = rows
-            return copy.edit(in: context, row: row + 2, column: column, offset: 0, atStart: true)
+            return copy.edit(in: context, row: row + 2, column: 0, offset: 0, atStart: true)
         }
 
         if let destination = rows.indices.first(where: { index in
@@ -278,7 +337,7 @@ extension TableEditing.Block {
         }) {
             var copy = self
             copy.rows = rows
-            return copy.edit(in: context, row: destination, column: column, offset: 0, atStart: true)
+            return copy.edit(in: context, row: destination, column: 0, offset: 0, atStart: true)
         }
 
         let empty = rows[row].cells.allSatisfy { $0.content.isEmpty }
@@ -299,7 +358,68 @@ extension TableEditing.Block {
         rows.insert(blankRow, at: insertAt)
         var copy = self
         copy.rows = rows
-        return copy.edit(in: context, row: insertAt, column: column, offset: 0, atStart: true)
+        return copy.edit(in: context, row: insertAt, column: 0, offset: 0, atStart: true)
+    }
+
+    func insertRow(above: Bool, in context: EditingContext) -> TextEdit {
+        var rows = TableLayout.rectangularize(self.rows)
+        func isSeparator(_ index: Int) -> Bool {
+            let cells = rows[index].cells
+            return !cells.isEmpty && cells.allSatisfy { $0.separator != nil }
+        }
+        func blankRow(like index: Int) -> TableLayout.Row {
+            let count = rows.map(\.cells.count).max() ?? 1
+            return TableLayout.Row(
+                indent: rows[index].indent,
+                cells: Array(repeating: TableLayout.Cell.empty(separator: false), count: count)
+            )
+        }
+        func place(_ blank: TableLayout.Row, at index: Int) -> TextEdit {
+            rows.insert(blank, at: index)
+            var copy = self
+            copy.rows = rows
+            return copy.edit(in: context, row: index, column: 0, offset: 0, atStart: true)
+        }
+
+        let anchor: Int
+        let insertAbove: Bool
+        if isSeparator(row) {
+            if above, let previous = (0..<row).last(where: { !isSeparator($0) }) {
+                anchor = previous
+                insertAbove = true
+            } else {
+                var index = row + 1
+                while index < rows.count, isSeparator(index) { index += 1 }
+                return place(blankRow(like: row), at: index)
+            }
+        } else {
+            anchor = row
+            insertAbove = above
+        }
+
+        if !insertAbove {
+            var index = anchor + 1
+            while index < rows.count, isSeparator(index) { index += 1 }
+            return place(blankRow(like: anchor), at: index)
+        }
+
+        let separatorFollows = anchor + 1 < rows.count && isSeparator(anchor + 1)
+        let isFirstContent = !(0..<anchor).contains { !isSeparator($0) }
+        if isFirstContent, separatorFollows {
+            let blank = blankRow(like: anchor)
+            rows.insert(blank, at: anchor)
+            let separatorStart = anchor + 2
+            var separatorEnd = separatorStart
+            while separatorEnd < rows.count, isSeparator(separatorEnd) { separatorEnd += 1 }
+            let separators = Array(rows[separatorStart..<separatorEnd])
+            rows.removeSubrange(separatorStart..<separatorEnd)
+            rows.insert(contentsOf: separators, at: anchor + 1)
+            var copy = self
+            copy.rows = rows
+            return copy.edit(in: context, row: anchor, column: 0, offset: 0, atStart: true)
+        }
+
+        return place(blankRow(like: anchor), at: anchor)
     }
 
     func leave(rows: [TableLayout.Row], in context: EditingContext) -> TextEdit {

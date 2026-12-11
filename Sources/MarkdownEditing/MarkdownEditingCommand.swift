@@ -22,6 +22,7 @@ public enum MarkdownEditingCommand: String, CaseIterable, Sendable {
     case increaseBlockquote
     case decreaseBlockquote
     case toggleTask
+    case markTaskDone
     case moveBlockUp
     case moveBlockDown
     case nextSentence
@@ -73,6 +74,8 @@ public enum MarkdownEditingCommand: String, CaseIterable, Sendable {
             return [MarkdownKeyChord(key: .character("<"), modifiers: [.shift, .command])]
         case .toggleTask:
             return [MarkdownKeyChord(key: .character("t"), modifiers: [.option, .command])]
+        case .markTaskDone:
+            return [MarkdownKeyChord(key: .character("d"), modifiers: .command)]
         case .moveBlockUp:
             return [MarkdownKeyChord(key: .up, modifiers: [.control, .command])]
         case .moveBlockDown:

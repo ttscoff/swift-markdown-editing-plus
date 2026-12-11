@@ -36,8 +36,8 @@ These chords are the defaults. A host replaces or clears any of them on `Markdow
 | ⇧Tab | Outdent the current line / list item |
 | ⌘] / ⌘[ | Indent / outdent the current line or selection |
 | ⌃⌘→ / ⌃⌘← | Indent / outdent (same handlers as Tab / ⇧Tab) |
-| ⌘↩ | From anywhere on the line, the same as Return at the end of that line. A list continues with that line’s marker (`-`, `1.`, `- [ ]`) and does not split at the caret. Quotes, fences, and table rows continue the same way. A plain line gets a newline at the end. |
-| ⇧⌘↩ | Blank line above the current paragraph |
+| ⌘↩ | From anywhere on the line, the same as Return at the end of that line. A list continues with that line’s marker (`-`, `1.`, `- [ ]`) and does not split at the caret. Quotes, fences, and table rows continue the same way. A plain line gets a newline at the end. In a table, with table editing on, inserts a row below. |
+| ⇧⌘↩ | Blank line above the current paragraph. In a table, with table editing on, inserts a row above. |
 | Return on a list / quote / fence | At end: continue or pair markers. Mid-line: split at the caret (lists/quotes get a new marker). Indented continuation lines keep their indent; blank or whitespace-only lines start the next line at column 0. |
 | ⇧⌘L | Cycle list marker (`-` / `*` / `+` / ordered / task, per style) |
 | ⌃⇧L | Split the selection into one caret per line. See [Multiple cursors](#multiple-cursors). |
@@ -45,6 +45,7 @@ These chords are the defaults. A host replaces or clears any of them on `Markdow
 | ⌥⌘- | Decrease ATX heading level |
 | ⇧⌘> / ⇧⌘< | Add / remove one blockquote level on each selected line |
 | ⌥⌘T | Toggle task checkbox on the current list line |
+| ⌘D | Check the selected task lines, or clear them when every box is already checked. See [Tasks](#tasks). |
 | ⌃⌘↑ / ⌃⌘↓ | Move current block (paragraph) up / down |
 | ⌥⌘→ | Start of the next sentence. See [Sentences](#sentences). |
 | ⌥⌘← | Start of this sentence, or the previous one when the caret is already there. See [Sentences](#sentences). |
@@ -83,6 +84,7 @@ Each row above that is a command is a case on `MarkdownEditingCommand`. Tab, Shi
 | `increaseBlockquote` | ⇧⌘> |
 | `decreaseBlockquote` | ⇧⌘< |
 | `toggleTask` | ⌥⌘T |
+| `markTaskDone` | ⌘D |
 | `moveBlockUp` | ⌃⌘↑ |
 | `moveBlockDown` | ⌃⌘↓ |
 | `nextSentence` | ⌥⌘→ |
@@ -125,6 +127,10 @@ Stored values use the chord storage form: modifiers in the order `control`, `opt
 `handleKeyDown` walks the commands in the order of the table. The first command that lists the chord and whose action returns true handles the event. When that feature is off, the command declines and the walk continues, so a later command that shares the chord can run. When no command handles the event, `handleKeyDown` returns false and the text view continues as usual. A cleared command is absent from the walk, so another handler in the app can take the key.
 
 Menu items and `handleCommand` still run the action with no chord of their own. The demo’s Markdown menu (magic reference, magic footnote, HTML comment, split into lines) takes its key equivalent from the resolved character chord. Clear removes that menu key. The demo stores each override at `markdownEditing.shortcut.<command>`, and **Settings → Shortcuts** writes it: click the field, type one legal chord, or press Clear. Escape cancels capture. A bare letter is refused and the field stays in capture.
+
+## Tasks
+
+`markTaskDone` is on by default. ⌘D checks every task line the selection covers. When every one of those boxes is already checked, it clears them. A mix of checked and open boxes is checked, and the next press clears them all. A plain line in the selection stays as it is, and a task inside a fenced block is left alone. A selection with no task line leaves the key alone. Turn the flag off and ⌘D is left alone too.
 
 ## Sentences
 
@@ -313,7 +319,7 @@ This is just [inline text] without a second square bracket.
 
 Syntax highlighting colors that `[inline text]` as a link only when the definition is present. With no definition, the brackets stay ordinary text. Matching ignores case and collapses extra spaces. A task checkbox such as `- [x]` is not a reference.
 
-Completion does not open when you type the first `[` in a paragraph. On a definition line, `[` offers labels that appear as `[inline text]` and do not yet have a `[inline text]:` definition. `[text][id]` and `[text][]` are still offered the same way.
+Completion does not open when you type the first `[` in a paragraph. On a definition line, `[` offers labels that appear as `[inline text]` and do not yet have a `[inline text]:` definition. The brackets you are still typing are not one of those labels, so the next character stays inside them. `[text][id]` and `[text][]` are still offered the same way.
 
 `.footnoteCompletion` (default on) does the same for footnotes. Typing `[^` in a paragraph offers ids that already have a `[^id]:` definition. A `[^` at the start of a line, with up to three leading spaces, offers ids that are referenced and still have no definition. Characters you type stay inside the id. Choosing a suggestion inserts that id, a closing `]` when it is missing, and `: ` so the note can be typed. Backspace leaves a deleted match deleted.
 
@@ -369,9 +375,9 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 |------|--------|
 | Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `blockquotePaste`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing`, `wikiLinkPairing` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `smartHTMLPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `sentenceNavigation`, `semanticSelection` |
-| nvALT extras | `taskLists`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
+| nvALT extras | `taskLists`, `markTaskDone`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
-| Presentation | `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, `codeSpellingExclusion` |
+| Presentation | `syntaxHighlighting`, `tableMonospace`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, `codeSpellingExclusion` |
 
 **`imageDrop`** (default on) inserts `![name](path)` when an image file is dropped. Set `textView.markdownController.documentURL` to the open file so the path is relative to that folder. An unsaved document, or a file on another volume, gets an absolute path. A host that wants other files (or its own image markup) sets `fileDropMarkdown`. Returning nil or blank keeps the image default. The callback also accepts a drop when `imageDrop` is off.
 
@@ -392,7 +398,7 @@ textView.markdownController.fileDropMarkdown = { urls in
 - **`smartHTMLPaste`** (default on) — clipboard HTML that contains a heading, list, quote, code block, table, or horizontal rule is inserted as Markdown. A bold word or a plain paragraph stays the plain-text paste. The list bullet follows `style.unorderedBullet`.
 - **`wikiLinkPairing`** (default on) — typing a second `[` produces `[[]]` and leaves the caret between the pairs, including when the first `[` already inserted a closer. Off, the second `[` is a normal character.
 - **`codeSpellingExclusion`** (default on) — while the caret is in inline code or a fenced block (including an unclosed fence), continuous spell checking, grammar, autocorrect, and quote and dash substitution turn off. They return to whatever the text view had when the caret leaves the code. Underlines are also suppressed inside those ranges.
-- **`tableEditing`** (default off) — Tab, Shift-Tab, and Return move through a table whose lines start and end with `|`. Tab moves to the next cell, and in the last cell adds a column. Shift-Tab moves to the previous cell. Return moves down the same column, skipping the alignment row. Return on the first pipe row inserts that alignment row. Return on the last row adds a row, and Return on an empty last row leaves the table. The table realigns when one of those keys leaves a cell. ⌘↩ in a row does what Return would do in that row's last cell. A sentence with pipes in the middle is left alone.
+- **`tableEditing`** (default off) — Tab, Shift-Tab, and Return move through a table whose lines start and end with `|`. Tab moves to the next cell, and in the last cell adds a column. On a new line that is only an opening pipe and some text, such as `| word`, Tab inserts the next pipe and the row's closing pipe and leaves the caret in that new cell. Further tabs add columns. Shift-Tab moves to the previous cell. Return moves to the first cell of the next row, skipping the alignment row. Return on the first pipe row inserts that alignment row. Return on the last row adds a row, and Return on an empty last row leaves the table. The table realigns when one of those keys leaves a cell. Padding follows the alignment row: `---` and `:---` stay left, `---:` pads on the left, and `:---:` centers, with an odd leftover space on the right. ⌘↩ inserts a blank row below the current one and moves the following rows down. ⇧⌘↩ inserts a blank row above. The alignment row stays directly under the header, and the caret lands in the first cell of the new row. Outside a table those two chords keep their usual meaning. A sentence with pipes in the middle is left alone.
 
 ## Theming
 
@@ -495,7 +501,7 @@ textView.markdown.presentationBaseFont = font
 
 `Demo/DemoEditorTheme.swift` is the sample: Paper, Mono, and Modern set the font, background, body text, and line height, then the syntax theme paints on top. Paper also sets a dim color for focus, a soft selection, and a centered measure.
 
-Presentation features are off by default. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font, and inline code, fenced code, and the fence lines use a monospaced face at that same size. Typing uses that monospaced face while the caret is inside the code, including at the end of a line and on the blank line after an unclosed fence, and returns to the body face when the caret leaves. A later refresh leaves those font runs alone when they already match, so typing does not reflow the page. A theme that is already monospaced keeps its family. This needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
+Presentation features are off by default, except `tableMonospace`. Syntax highlighting uses layout-manager temporary attributes for colors, faux-bold stroke, and italic obliqueness. ATX headings also get a modest size scale from the host’s base font, and inline code, fenced code, and the fence lines use a monospaced face at that same size. **`tableMonospace`** (default on) draws a detected table in that same face, so the padding spaces that line the columns up stay one width. A detected table is a run of lines that start and end with `|` and include a `| --- |` row. A line that only happens to start and end with a pipe stays in the body face, and a table inside a fence stays with the fence. Typing uses the monospaced face while the caret is on a table row, including at the end of the line, and returns to the body face when the caret leaves. This needs syntax highlighting to be on, because that pass is what writes the font runs. Turning `tableMonospace` off leaves the table in the body face and still colors the pipes. A later refresh leaves those font runs alone when they already match, so typing does not reflow the page. A theme that is already monospaced keeps its family. This needs `isRichText = true` (plain-text views use a single document font). `highlightGremlins` only flags deceptive invisibles (NBSP, ZWSP, BOM, bidi controls, etc.) — not everyday Unicode like `—` or `⌘`.
 
 Focus and typewriter scrolling are controller modes (`markdownController.focusMode`, `markdownController.typewriterMode`), not feature flags — the demo exposes them in Settings and the toolbar. `focusDimColor` is the gray used for everything outside the focused sentence or paragraph.
 
@@ -523,7 +529,7 @@ Already covered here, so they are not gaps: list and quote continuation, indent 
 | Rendered images | `![[Name]]` and `![alt](url)` draw as images. A corner grip writes a width into the embed text. | An image drop inserts Markdown. The picture is not drawn, and there is no resize grip. |
 | LaTeX | Block `$$` and inline `$` render through SwiftMath, a separate product. Typing inside a formula keeps it on its own line. | Math is ordinary text. No renderer, and no rewrite that forces `$$` onto its own line. |
 | Code-block chrome | highlight.js (JavaScriptCore, separate product) colors tokens inside a fence, with a background fill and a copy button. | A fence and its body share one color and a monospace face. No language lexer and no copy button. |
-| Rendered tables | A table draws as a grid. A wide table breaks out of the reading column. Return inside a cell inserts `<br>`. | Tables stay source rows. Return continues the row. Cleanup pads columns. No drawn grid and no in-cell `<br>`. |
+| Rendered tables | A table draws as a grid. A wide table breaks out of the reading column. Return inside a cell inserts `<br>`. | Tables stay source rows. Return continues the row. Cleanup pads columns to the alignment row. No drawn grid and no in-cell `<br>`. |
 | Reading column | Fixed-width centered column as a layout mode, with overlay tables. | The Paper demo theme centers a measure. The text view does not grow overlay tables past that measure. |
 | Wiki-link identity | Storage keeps a name and an id. Display shows the name only. A resolver supplies the id. ⌘↩ confirms and opens the link. | `[[` completes titles the host supplies. Brackets and any id the user typed stay visible. No hidden id attribute and no open-on-confirm. |
 | Directives | Named calls such as `@font(size: 18){text}` and `@pagebreak`, with argument completion. Unregistered names stay literal. | No directive grammar. `@` is ordinary text. |

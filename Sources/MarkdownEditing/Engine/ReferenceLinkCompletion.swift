@@ -120,12 +120,12 @@ public enum ReferenceLinkCompletion {
         case .wiki:
             return filter(wikiTitles, query: query)
         case .usage:
-            let refs = collectReferences(in: document)
+            let refs = collectReferences(in: document, ignoringUseAt: caret)
             var ids = refs.definitions
             ids.append(contentsOf: extraIDs)
             return filter(Array(Set(ids)), query: query)
         case .definition:
-            let refs = collectReferences(in: document)
+            let refs = collectReferences(in: document, ignoringUseAt: caret)
             let defined = Set(refs.definitions.map { normalizeKey($0) })
             var missing = refs.used.filter { !defined.contains(normalizeKey($0)) }
             missing.append(contentsOf: extraIDs.filter { !defined.contains(normalizeKey($0)) })
@@ -312,7 +312,10 @@ public enum ReferenceLinkCompletion {
         return Footnotes(defined: defined, used: used)
     }
 
-    private static func collectReferences(in document: String) -> Refs {
+    /// `ignoringUseAt` is the caret inside a reference that is still being typed.
+    /// Auto-pairing has already inserted the closing `]`, so that pair looks like
+    /// a finished shortcut and would be offered back as the completion.
+    private static func collectReferences(in document: String, ignoringUseAt caret: Int? = nil) -> Refs {
         var definitions: [String] = []
         var used: [String] = []
         var definedKeys = Set<String>()
@@ -351,6 +354,7 @@ public enum ReferenceLinkCompletion {
             if let usageRegex = try? NSRegularExpression(pattern: #"!?\[([^\]\n]*)\]\[([^\]\n]*)\]"#) {
                 for match in usageRegex.matches(in: content, range: NSRange(location: 0, length: ns.length))
                 where match.numberOfRanges >= 3 {
+                    if containsCaret(caret, match: match.range, on: line) { continue }
                     let explicit = normalizeLabel(ns.substring(with: match.range(at: 2)))
                     let text = normalizeLabel(ns.substring(with: match.range(at: 1)))
                     let label = explicit.isEmpty ? text : explicit
@@ -363,12 +367,19 @@ public enum ReferenceLinkCompletion {
             }
 
             for shortcut in ReferenceLabels.shortcuts(in: content) where !usedKeys.contains(shortcut.key) {
+                if containsCaret(caret, match: shortcut.range, on: line) { continue }
                 usedKeys.insert(shortcut.key)
                 used.append(shortcut.label)
             }
         }
 
         return Refs(definitions: definitions, used: used)
+    }
+
+    private static func containsCaret(_ caret: Int?, match: NSRange, on line: LineInfo) -> Bool {
+        guard let caret else { return false }
+        let doc = NSRange(location: line.contentRange.location + match.location, length: match.length)
+        return caret >= doc.location && caret < NSMaxRange(doc)
     }
 
     private static func filter(_ source: [String], query: String) -> [String] {

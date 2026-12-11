@@ -1,5 +1,12 @@
+import CoreText
 import XCTest
 @testable import MarkdownEditing
+
+/// Keeps typing tests off a window undo manager left open by an earlier test.
+private final class IsolatedUndoTextView: MarkdownTextView {
+    private let ownUndo = UndoManager()
+    override var undoManager: UndoManager? { ownUndo }
+}
 
 final class SyntaxThemeTests: XCTestCase {
     func testHexOverridesOnlyTheNamedRoles() throws {
@@ -262,6 +269,108 @@ final class SyntaxThemeTests: XCTestCase {
         XCTAssertFalse(isMonospaced(typed))
     }
 
+    @MainActor
+    func testTableRowsUseAMonospacedFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "Before\n\n| Name | Qty |\n| --- | --- |\n| Apple | 2 |\n\nAfter\n"
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        let ns = textView.string as NSString
+        for word in ["Name", "Qty", "Apple", "---"] {
+            let range = ns.range(of: word)
+            XCTAssertTrue(isMonospaced(textView.textStorage?.attribute(.font, at: range.location, effectiveRange: nil)), word)
+        }
+        XCTAssertFalse(isMonospaced(textView.textStorage?.attribute(.font, at: ns.range(of: "Before").location, effectiveRange: nil)))
+        XCTAssertFalse(isMonospaced(textView.textStorage?.attribute(.font, at: ns.range(of: "After").location, effectiveRange: nil)))
+    }
+
+    @MainActor
+    func testAPipeLineWithoutASeparatorStaysInTheBodyFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 120))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "Before\n\n| not a table |\n"
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        let word = (textView.string as NSString).range(of: "not")
+        XCTAssertFalse(isMonospaced(textView.textStorage?.attribute(.font, at: word.location, effectiveRange: nil)))
+    }
+
+    @MainActor
+    func testTypingAtTheEndOfATableRowUsesTheMonospacedFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "| Name | Qty |\n| --- | --- |\n| Apple | 2 |\n"
+        let apple = (textView.string as NSString).range(of: "Apple")
+        let line = (textView.string as NSString).lineRange(for: apple)
+        textView.setSelectedRange(NSRange(location: NSMaxRange(line) - 1, length: 0))
+
+        let highlighter = MarkdownSyntaxHighlighter()
+        highlighter.presentationBaseFont = prose
+        highlighter.refresh(in: textView, enabled: true, limit: 100_000)
+
+        XCTAssertTrue(isMonospaced(textView.typingAttributes[.font]))
+        XCTAssertEqual((textView.typingAttributes[.font] as? NSFont)?.pointSize ?? 0, prose.pointSize, accuracy: 0.05)
+    }
+
+    @MainActor
+    func testMovingTheCaretIntoATableUsesTheMonospacedFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "Before\n\n| Name | Qty |\n| --- | --- |\n| Apple | 2 |\n"
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.presentationBaseFont = prose
+        let config = MarkdownEditingConfiguration()
+        config.set(.syntaxHighlighting, enabled: true)
+        controller.configuration = config
+
+        let apple = (textView.string as NSString).range(of: "Apple")
+        textView.setSelectedRange(NSRange(location: apple.location, length: 0))
+        var stale = textView.typingAttributes
+        stale[.font] = prose
+        textView.typingAttributes = stale
+        controller.selectionChanged()
+        XCTAssertTrue(isMonospaced(textView.typingAttributes[.font]))
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        var stuck = textView.typingAttributes
+        stuck[.font] = NSFont.monospacedSystemFont(ofSize: prose.pointSize, weight: .regular)
+        textView.typingAttributes = stuck
+        controller.selectionChanged()
+        XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
+    }
+
+    @MainActor
+    func testTurningTableMonospaceOffLeavesTheBodyFont() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 480, height: 200))
+        let prose = NSFont.systemFont(ofSize: 17)
+        textView.font = prose
+        textView.string = "| Name | Qty |\n| --- | --- |\n| Apple | 2 |\n"
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.presentationBaseFont = prose
+        let config = MarkdownEditingConfiguration()
+        config.set(.syntaxHighlighting, enabled: true)
+        config.set(.tableMonospace, enabled: false)
+        controller.configuration = config
+
+        let apple = (textView.string as NSString).range(of: "Apple")
+        XCTAssertFalse(isMonospaced(textView.textStorage?.attribute(.font, at: apple.location, effectiveRange: nil)))
+        textView.setSelectedRange(NSRange(location: apple.location, length: 0))
+        controller.selectionChanged()
+        XCTAssertFalse(isMonospaced(textView.typingAttributes[.font]))
+    }
+
     /// A second paint must not touch the storage. Rewriting the base font on
     /// every keystroke shrinks headings and then grows them back, and the page
     /// jumps at the bottom.
@@ -397,6 +506,74 @@ final class SyntaxThemeTests: XCTestCase {
         XCTAssertTrue(frame.origin.x.isFinite)
         XCTAssertGreaterThan(textView.accessibilityVisibleCharacterRange().length, 0)
         XCTAssertEqual(textView.accessibilityRole(), .textArea)
+    }
+
+    /// A detected table switches from the Paper face to the monospaced face.
+    /// The layout manager kept the Paper glyph ids, so the monospaced face
+    /// drew different letters until a later edit rebuilt the cache.
+    @MainActor
+    func testPaperTableGlyphsMatchTheFaceAfterTheFontSwitch() {
+        let size: CGFloat = 17
+        let serif = NSFont(descriptor: NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif)!, size: size)!
+        let fallbacks = ["Apple Symbols", "Apple Color Emoji"].map {
+            NSFontDescriptor(fontAttributes: [.name: $0])
+        }
+        let paper = NSFont(descriptor: serif.fontDescriptor.addingAttributes([.cascadeList: fallbacks]), size: size)!
+
+        let textView = IsolatedUndoTextView(frame: NSRect(x: 0, y: 0, width: 520, height: 280))
+        textView.font = paper
+        textView.markdownController.presentationBaseFont = paper
+        textView.markdownController.focusMode = .paragraph
+        let config = MarkdownEditingConfiguration()
+        config.set(.syntaxHighlighting, enabled: true)
+        config.set(.tableMonospace, enabled: true)
+        textView.markdownConfiguration = config
+
+        func show(_ text: String) {
+            let end = NSRange(location: (textView.string as NSString).length, length: 0)
+            textView.insertText(text, replacementRange: end)
+            textView.layoutManager?.ensureLayout(for: textView.textContainer!)
+            // Same highlight pass the text-change task runs, invoked here so
+            // the check does not spin the run loop.
+            textView.markdownController.presentationBaseFont = paper
+            textView.layoutManager?.ensureLayout(for: textView.textContainer!)
+        }
+
+        func mismatches() -> [String] {
+            let ns = textView.string as NSString
+            guard let layoutManager = textView.layoutManager else { return ["no layout"] }
+            var bad: [String] = []
+            for i in 0..<ns.length {
+                let ch = ns.substring(with: NSRange(location: i, length: 1))
+                guard ch.unicodeScalars.allSatisfy({ !CharacterSet.newlines.contains($0) }) else { continue }
+                guard let font = textView.textStorage?.attribute(.font, at: i, effectiveRange: nil) as? NSFont else {
+                    bad.append("\(i) \(ch) nofont")
+                    continue
+                }
+                var units = Array(ch.utf16)
+                var expected: CGGlyph = 0
+                guard CTFontGetGlyphsForCharacters(font, &units, &expected, 1) else {
+                    bad.append("\(i) \(ch) uncovered \(font.fontName)")
+                    continue
+                }
+                let glyph = layoutManager.glyph(at: layoutManager.glyphIndexForCharacter(at: i))
+                if UInt32(glyph) != UInt32(expected) {
+                    bad.append("\(i) \(ch) \(font.fontName) glyph \(UInt32(glyph)) expected \(UInt32(expected))")
+                }
+            }
+            return bad
+        }
+
+        show("| Name | Type |\n")
+        XCTAssertEqual(mismatches(), [])
+        XCTAssertFalse(isMonospaced(textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil)))
+
+        show("| --- | --- |\n")
+        XCTAssertEqual(mismatches(), [], "separator row")
+        XCTAssertTrue(isMonospaced(textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil)))
+
+        show("| Apple | 2 |\n")
+        XCTAssertEqual(mismatches(), [], "first data row")
     }
 
     private func fontName(in textView: NSTextView, at location: Int) -> String? {

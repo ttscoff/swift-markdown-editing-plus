@@ -27,6 +27,8 @@ public enum MarkdownSyntaxSpans {
         case thematicBreak
         /// A pipe in a table row.
         case table
+        /// A whole row of a detected table. Drawn in the code face so column padding lines up.
+        case tableRow
     }
 
     public struct Span: Equatable, Sendable {
@@ -124,6 +126,9 @@ public enum MarkdownSyntaxSpans {
         for range in tablePipeRanges(in: text) {
             emit(range, kind: .table)
         }
+        for line in tableLines(in: text) {
+            result.append(Span(range: line.contentRange, kind: .tableRow))
+        }
 
         for range in fenceRanges.lines {
             result.append(Span(range: range, kind: .fence))
@@ -183,6 +188,50 @@ public enum MarkdownSyntaxSpans {
             }
         }
         return ranges
+    }
+
+    /// Lines of a table: a run of `| ... |` rows that includes a `| --- |` separator.
+    /// A pipe line with no separator is left in the body face. Rows inside a fence stay code.
+    static func tableLines(in text: String) -> [LineInfo] {
+        var result: [LineInfo] = []
+        var block: [LineInfo] = []
+        var inFence = false
+        var fenceCharacter: Character?
+
+        func flush() {
+            if block.contains(where: isSeparatorLine) {
+                result.append(contentsOf: block)
+            }
+            block.removeAll()
+        }
+
+        LineHelpers.enumerateLines(in: text) { line in
+            if let fence = LineHelpers.isFenceLine(line.content) {
+                flush()
+                let marker = fence.marker.first
+                if !inFence {
+                    inFence = true
+                    fenceCharacter = marker
+                } else if marker == fenceCharacter {
+                    inFence = false
+                    fenceCharacter = nil
+                }
+                return
+            }
+            if inFence { return }
+            if TableLayout.outerRow(line.content) != nil {
+                block.append(line)
+            } else {
+                flush()
+            }
+        }
+        flush()
+        return result
+    }
+
+    private static func isSeparatorLine(_ line: LineInfo) -> Bool {
+        guard let row = TableLayout.outerRow(line.content) else { return false }
+        return !row.cells.isEmpty && row.cells.allSatisfy { $0.separator != nil }
     }
 
     /// Pipes on a line that opens and closes with `|`.
@@ -368,6 +417,9 @@ public final class MarkdownSyntaxHighlighter {
     /// When true (default), ATX headings use a larger face than the base font.
     public var scaleHeadingFonts: Bool = true
 
+    /// When true (default), a detected table is drawn in the monospaced code face.
+    public var monospaceTables: Bool = true
+
     public func clear(in textView: NSTextView) {
         guard let layoutManager = textView.layoutManager else { return }
         let full = NSRange(location: 0, length: (textView.string as NSString).length)
@@ -391,7 +443,13 @@ public final class MarkdownSyntaxHighlighter {
             return
         }
 
-        let spans = MarkdownSyntaxSpans.spans(in: text)
+        var spans = MarkdownSyntaxSpans.spans(in: text)
+        if !monospaceTables {
+            spans.removeAll { span in
+                if case .tableRow = span.kind { return true }
+                return false
+            }
+        }
         let base = resolvedBaseFont(for: textView)
 
         for span in spans {
@@ -452,6 +510,7 @@ public final class MarkdownSyntaxHighlighter {
         case .wikiLink: return colors.wiki
         case .thematicBreak: return colors.rule
         case .table: return colors.table
+        case .tableRow: return nil
         }
     }
 
@@ -698,6 +757,12 @@ public final class MarkdownSyntaxHighlighter {
 
         guard !fontEdits.isEmpty, let layoutManager = textView.layoutManager else { return }
         for (range, _) in fontEdits {
+            // The attribute edit does not drop the glyph cache, and
+            // invalidateLayout treats those glyphs as still valid. A New York
+            // glyph id drawn with the monospaced face is a different letter,
+            // so a table row turns into the wrong shapes until a later edit
+            // happens to rebuild the cache.
+            layoutManager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
             layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
             layoutManager.invalidateDisplay(forCharacterRange: range)
         }
@@ -711,6 +776,8 @@ public final class MarkdownSyntaxHighlighter {
         case .heading, .quote, .list, .emphasis, .bold, .italic, .link, .comment,
              .strikethrough, .highlight, .wikiLink, .thematicBreak, .table:
             return false
+        case .tableRow:
+            return true
         }
     }
 
@@ -723,17 +790,31 @@ public final class MarkdownSyntaxHighlighter {
         let length = (textView.string as NSString).length
         let location = min(max(0, textView.selectedRange().location), length)
         var typing = textView.typingAttributes
-        typing[.font] = Self.typingFont(at: location, in: textView.string, base: face)
+        typing[.font] = typingFont(at: location, in: textView.string, base: face)
         textView.typingAttributes = typing
     }
 
-    /// Code face while the caret is in inline code or a fence, including a
-    /// caret on the line's newline and a caret after the trailing newline of
-    /// an unclosed fence. A caret on the boundary before or after inline code
-    /// stays on the body face.
-    private static func typingFont(at location: Int, in text: String, base: NSFont) -> NSFont {
-        guard insertionIsCode(at: location, in: text) else { return base }
-        return codeFont(matching: base, size: base.pointSize)
+    /// Code face while the caret is in inline code, a fence, or a detected table.
+    /// A caret on the line's newline counts, so the next character is not drawn
+    /// in the body face and then corrected. A caret on the boundary before or
+    /// after inline code stays on the body face.
+    private func typingFont(at location: Int, in text: String, base: NSFont) -> NSFont {
+        let code = Self.insertionIsCode(at: location, in: text)
+        let table = monospaceTables && Self.insertionIsTable(at: location, in: text)
+        guard code || table else { return base }
+        return Self.codeFont(matching: base, size: base.pointSize)
+    }
+
+    /// True when `location` sits on a detected table row, including its newline,
+    /// and at the end of a table that has no trailing newline.
+    private static func insertionIsTable(at location: Int, in text: String) -> Bool {
+        let length = (text as NSString).length
+        guard location >= 0, location <= length else { return false }
+        for line in MarkdownSyntaxSpans.tableLines(in: text) {
+            if NSLocationInRange(location, line.range) { return true }
+            if location == length, location == NSMaxRange(line.range) { return true }
+        }
+        return false
     }
 
     private static func insertionIsCode(at location: Int, in text: String) -> Bool {
