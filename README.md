@@ -44,7 +44,7 @@ These chords are the defaults. A host replaces or clears any of them on `Markdow
 | ⌥⌘= or ⌥⌘+ | Increase ATX heading level |
 | ⌥⌘- | Decrease ATX heading level |
 | ⇧⌘> / ⇧⌘< | Add / remove one blockquote level on each selected line |
-| ⌥⌘T | Toggle task checkbox on the current list line |
+| ⌥⌘T | Turn the selected lines into tasks, or remove the boxes when every line is already a task. See [Tasks](#tasks). |
 | ⌘D | Check the selected task lines, or clear them when every box is already checked. See [Tasks](#tasks). |
 | ⌃⌘↑ / ⌃⌘↓ | Move current block (paragraph) up / down |
 | ⌥⌘→ | Start of the next sentence. See [Sentences](#sentences). |
@@ -129,6 +129,8 @@ Stored values use the chord storage form: modifiers in the order `control`, `opt
 Menu items and `handleCommand` still run the action with no chord of their own. The demo’s Markdown menu (magic reference, magic footnote, HTML comment, split into lines) takes its key equivalent from the resolved character chord. Clear removes that menu key. The demo stores each override at `markdownEditing.shortcut.<command>`, and **Settings → Shortcuts** writes it: click the field, type one legal chord, or press Clear. Escape cancels capture. A bare letter is refused and the field stays in capture.
 
 ## Tasks
+
+`taskLists` is on by default. ⌥⌘T turns every selected line into a task. A plain line gets the style bullet and an empty box. A list keeps its bullet, and an ordered item becomes that bullet. When every selected line is already a task, the boxes come off and the bullets stay. A mix becomes tasks, and a line that is already a task stays as it is. A blank line and a line inside a fence stay as they are. Turn the flag off and ⌥⌘T is left alone.
 
 `markTaskDone` is on by default. ⌘D checks every task line the selection covers. When every one of those boxes is already checked, it clears them. A mix of checked and open boxes is checked, and the next press clears them all. A plain line in the selection stays as it is, and a task inside a fenced block is left alone. A selection with no task line leaves the key alone. Turn the flag off and ⌘D is left alone too.
 

@@ -46,7 +46,7 @@ final class DemoDocument: ObservableObject {
         - Links with ⌘K, images with ⇧⌘K; put the caret in a word and press F6 (or ⌃⌘R) for a reference link —
           the caret jumps to a new `[n]: ` definition at the bottom so you can paste the URL.
           F7 / ⌃⌘F inserts a footnote. Also under the Markdown menu.
-        - Tasks: ⌥⌘T, or click the boxes below to toggle
+        - Tasks: select lines and press ⌥⌘T to make them tasks, or to remove the boxes when every line is already a task. ⌘D checks them. Click a box to toggle it
         - Wiki links: type `[[` then complete a sample title
         - Reference links: type `][` after a label to complete an id from the definitions below
         - CriticMarkup wrap and cleanup via the text view actions

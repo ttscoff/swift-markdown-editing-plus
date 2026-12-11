@@ -26,7 +26,34 @@ final class StructureAndCommandsTests: XCTestCase {
     func testTaskToggle() {
         let ctx = EditingContext(text: "- item", selectedRange: NSRange(location: 2, length: 0))
         let edit = TaskLists.toggleMarker(in: ctx)
-        XCTAssertTrue(edit?.replacement.contains("[ ]") == true)
+        XCTAssertEqual(edit?.replacement, "- [ ] item")
+    }
+
+    func testTaskToggleOnASelectionMakesEveryLineATask() {
+        let text = "- milk\n- eggs\n1. bread"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = TaskLists.toggleMarker(in: ctx)
+        XCTAssertEqual(edit?.replacement, "- [ ] milk\n- [ ] eggs\n* [ ] bread")
+    }
+
+    func testTaskToggleClearsEveryLineWhenAllAreTasks() {
+        let text = "- [ ] milk\n- [x] eggs\n"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length - 1))
+        let edit = TaskLists.toggleMarker(in: ctx)
+        XCTAssertEqual(edit?.replacement, "- milk\n- eggs\n")
+    }
+
+    func testTaskToggleOnAMixMakesThePlainLinesTasks() {
+        let text = "- [x] milk\n- eggs\n\nplain"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let edit = TaskLists.toggleMarker(in: ctx)
+        XCTAssertEqual(edit?.replacement, "- [x] milk\n- [ ] eggs\n\n* [ ] plain")
+    }
+
+    func testTaskToggleLeavesAFenceAlone() {
+        let text = "```\n- milk\n```"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 4, length: 6))
+        XCTAssertNil(TaskLists.toggleMarker(in: ctx))
     }
 
     func testCheckboxClick() {
