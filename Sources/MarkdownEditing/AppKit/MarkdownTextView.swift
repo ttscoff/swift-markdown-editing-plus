@@ -855,6 +855,14 @@ open class MarkdownTextView: NSTextView {
         _ = markdownController.handleCommand(#selector(markdownRejectCritic(_:)))
     }
 
+    @objc public func markdownAcceptAllCritic(_ sender: Any?) {
+        _ = markdownController.handleCommand(#selector(markdownAcceptAllCritic(_:)))
+    }
+
+    @objc public func markdownRejectAllCritic(_ sender: Any?) {
+        _ = markdownController.handleCommand(#selector(markdownRejectAllCritic(_:)))
+    }
+
     @objc public func markdownCleanupLists(_ sender: Any?) {
         _ = markdownController.handleCommand(#selector(markdownCleanupLists(_:)))
     }

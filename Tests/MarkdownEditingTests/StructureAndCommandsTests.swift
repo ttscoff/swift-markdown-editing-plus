@@ -148,6 +148,38 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "")
     }
 
+    func testCriticAcceptRejectsEveryMarkInTheSelection() {
+        let text = "keep {++yes++} and {--no--} end"
+        let selection = (text as NSString).range(of: "{++yes++} and {--no--}")
+        let ctx = EditingContext(text: text, selectedRange: selection)
+        let edit = CriticMarkup.accept(in: ctx)
+        XCTAssertEqual(applied(edit, to: text), "keep yes and  end")
+
+        let one = (text as NSString).range(of: "yes")
+        let onlyAddition = CriticMarkup.accept(
+            in: EditingContext(text: text, selectedRange: one)
+        )
+        XCTAssertEqual(applied(onlyAddition, to: text), "keep yes and {--no--} end")
+    }
+
+    func testCriticAcceptAllAndRejectAll() {
+        let text = "keep {++yes++} and {--no--} end"
+        let accepted = CriticMarkup.acceptAll(
+            in: EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        )
+        XCTAssertEqual(applied(accepted, to: text), "keep yes and  end")
+
+        let rejected = CriticMarkup.rejectAll(
+            in: EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))
+        )
+        XCTAssertEqual(applied(rejected, to: text), "keep  and no end")
+    }
+
+    private func applied(_ edit: TextEdit?, to text: String) -> String {
+        guard let edit else { return text }
+        return (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+    }
+
     func testCleanupSmartTypography() {
         let text = "\u{201C}hello\u{201D}"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: 0))

@@ -24,6 +24,18 @@ enum DemoEditorActions {
         }
     }
 
+    static func criticMarkup(_ selector: Selector) {
+        guard let textView = focusedMarkdownTextView() else {
+            NSSound.beep()
+            return
+        }
+        textView.window?.makeKeyAndOrderFront(nil)
+        textView.window?.makeFirstResponder(textView)
+        if !textView.markdownController.handleCommand(selector) {
+            NSSound.beep()
+        }
+    }
+
     static func splitIntoLines() {
         guard let textView = focusedMarkdownTextView() else {
             NSSound.beep()

@@ -61,6 +61,7 @@ extension MarkdownSyntaxHighlighter.Colors {
         try paint("wiki", into: &colors.wiki)
         try paint("rule", into: &colors.rule)
         try paint("table", into: &colors.table)
+        try paint("addition", into: &colors.addition)
         self = colors
     }
 

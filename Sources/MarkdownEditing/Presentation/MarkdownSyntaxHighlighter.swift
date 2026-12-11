@@ -27,6 +27,10 @@ public enum MarkdownSyntaxSpans {
         case thematicBreak
         /// A pipe in a table row.
         case table
+        /// `{++addition++}`, markers and text.
+        case criticAddition
+        /// `{--deletion--}`, and the old side of `{~~old~>new~~}`. Drawn with a strike.
+        case criticDeletion
         /// A whole row of a detected table. Drawn in the code face so column padding lines up.
         case tableRow
     }
@@ -117,6 +121,7 @@ public enum MarkdownSyntaxSpans {
 
         append(pattern: #"~~[^~\n]+~~"#, kind: .strikethrough)
         append(pattern: #"==[^=\n]+=="#, kind: .highlight)
+        appendCriticMarkup(in: text, emit: emit)
         append(pattern: #"\[\[[^\]\n]+\]\]"#, kind: .wikiLink)
         append(
             pattern: #"^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$"#,
@@ -141,6 +146,39 @@ public enum MarkdownSyntaxSpans {
         }
 
         return result
+    }
+
+    /// CriticMarkup marks. A substitution strikes through `{~~old~>` and colors `new~~}` as an addition.
+    private static func appendCriticMarkup(
+        in text: String,
+        emit: (NSRange, Kind) -> Void
+    ) {
+        let ns = text as NSString
+        func matches(_ pattern: String) -> [NSTextCheckingResult] {
+            guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+            return regex.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        }
+        for match in matches(#"\{\+\+[\s\S]*?\+\+\}"#) {
+            emit(match.range, .criticAddition)
+        }
+        for match in matches(#"\{--[\s\S]*?--\}"#) {
+            emit(match.range, .criticDeletion)
+        }
+        for match in matches(#"\{==[\s\S]*?==\}"#) {
+            emit(match.range, .highlight)
+        }
+        for match in matches(#"\{>>[\s\S]*?<<\}"#) {
+            emit(match.range, .comment)
+        }
+        for match in matches(#"\{~~[\s\S]*?~>[\s\S]*?~~\}"#) {
+            let whole = match.range
+            let source = ns.substring(with: whole) as NSString
+            let arrow = source.range(of: "~>")
+            guard arrow.location != NSNotFound else { continue }
+            let split = whole.location + NSMaxRange(arrow)
+            emit(NSRange(location: whole.location, length: split - whole.location), .criticDeletion)
+            emit(NSRange(location: split, length: NSMaxRange(whole) - split), .criticAddition)
+        }
     }
 
     /// `[label]` whose label matches a link definition. Full references and inline links stay on their own patterns.
@@ -362,6 +400,8 @@ public final class MarkdownSyntaxHighlighter {
         public var rule: NSColor
         /// Table-row pipes.
         public var table: NSColor
+        /// `{++addition++}` and the new side of a CriticMarkup substitution.
+        public var addition: NSColor
 
         public static let `default` = Colors(
             heading: .systemBlue,
@@ -388,7 +428,8 @@ public final class MarkdownSyntaxHighlighter {
             highlight: NSColor? = nil,
             wiki: NSColor? = nil,
             rule: NSColor? = nil,
-            table: NSColor? = nil
+            table: NSColor? = nil,
+            addition: NSColor? = nil
         ) {
             self.heading = heading
             self.emphasis = emphasis
@@ -405,6 +446,7 @@ public final class MarkdownSyntaxHighlighter {
             self.wiki = wiki ?? .systemIndigo
             self.rule = rule ?? .tertiaryLabelColor
             self.table = table ?? .secondaryLabelColor
+            self.addition = addition ?? .systemGreen
         }
     }
 
@@ -473,6 +515,12 @@ public final class MarkdownSyntaxHighlighter {
                     value: 0.18,
                     forCharacterRange: span.range
                 )
+            case .criticDeletion:
+                layoutManager.addTemporaryAttribute(
+                    .strikethroughStyle,
+                    value: NSUnderlineStyle.single.rawValue,
+                    forCharacterRange: span.range
+                )
             default:
                 break
             }
@@ -511,6 +559,8 @@ public final class MarkdownSyntaxHighlighter {
         case .thematicBreak: return colors.rule
         case .table: return colors.table
         case .tableRow: return nil
+        case .criticAddition: return colors.addition
+        case .criticDeletion: return colors.strikethrough
         }
     }
 
@@ -518,6 +568,7 @@ public final class MarkdownSyntaxHighlighter {
         layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: range)
         layoutManager.removeTemporaryAttribute(.obliqueness, forCharacterRange: range)
         layoutManager.removeTemporaryAttribute(.strokeWidth, forCharacterRange: range)
+        layoutManager.removeTemporaryAttribute(.strikethroughStyle, forCharacterRange: range)
     }
 
     private func restorePlainFont(in textView: NSTextView, fullRange: NSRange) {
@@ -774,7 +825,8 @@ public final class MarkdownSyntaxHighlighter {
         case .code, .fence:
             return true
         case .heading, .quote, .list, .emphasis, .bold, .italic, .link, .comment,
-             .strikethrough, .highlight, .wikiLink, .thematicBreak, .table:
+             .strikethrough, .highlight, .wikiLink, .thematicBreak, .table,
+             .criticAddition, .criticDeletion:
             return false
         case .tableRow:
             return true

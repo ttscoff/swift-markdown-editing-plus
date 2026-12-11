@@ -17,7 +17,7 @@ A small macOS app with open/save and every feature enabled except table editing,
 swift run MarkdownEditingDemo
 ```
 
-That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**, bundle id `com.ttscoff.MarkdownEditingDemo`). The editor’s scroll view reports the text view as the focused accessibility element, so a completion tool that places suggestions at the caret can see it. Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper, Mono, Modern/Avenir) plus **syntax themes** (System, Paper, Ink, Signal) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
+That launches a normal Mac window (Dock icon: **MarkdownEditingDemo**, bundle id `com.ttscoff.MarkdownEditingDemo`). The editor’s scroll view reports the text view as the focused accessibility element, so a completion tool that places suggestions at the caret can see it. Use **File → Open… / Save / Save As…** (⌘O / ⌘S / ⇧⌘S). **Settings…** (⌘,) toggles every `MarkdownEditingFeature`, records command shortcuts, style markers (list/bold/italic/indent), **Focus** / **Typewriter** modes, and demo **editor themes** (Paper, Mono, Modern/Avenir) plus **syntax themes** (System, Paper, Ink, Signal) live via `UserDefaults` — see `Demo/DemoEditorTheme.swift` for font and page color, and `Demo/SyntaxThemes/` for the syntax color files. **Edit → CriticMarkup** wraps a selection, or accepts and rejects the mark at the caret. The starter document lists shortcuts to try. Wiki completion uses a short built-in title list. The **Shortcuts** section is a click-to-capture recorder a host can copy from `Demo/ShortcutRecorder.swift`. It is demo code, not a library view.
 
 If a previous run is still sitting in the background with no window, quit it from the Dock or Activity Monitor, then run again.
 
@@ -414,8 +414,10 @@ Cleanup and CriticMarkup have no default keys. `MarkdownTextView` implements the
 | `markdownCriticHighlight:` | Wrap the selection as a highlight |
 | `markdownCriticComment:` | Wrap the selection as a comment |
 | `markdownCriticSubstitution:` | Wrap the selection as a substitution |
-| `markdownAcceptCritic:` | Accept CriticMarkup in the selection |
-| `markdownRejectCritic:` | Reject CriticMarkup in the selection |
+| `markdownAcceptCritic:` | Accept every CriticMarkup mark the selection touches, or the mark at the caret |
+| `markdownRejectCritic:` | Reject every CriticMarkup mark the selection touches, or the mark at the caret |
+| `markdownAcceptAllCritic:` | Accept every CriticMarkup mark in the document |
+| `markdownRejectAllCritic:` | Reject every CriticMarkup mark in the document |
 
 **`imageDrop`** (default on) inserts `![name](path)` when an image file is dropped. Set `textView.markdownController.documentURL` to the open file so the path is relative to that folder. An unsaved document, or a file on another volume, gets an absolute path. A host that wants other files (or its own image markup) sets `fileDropMarkdown`. Returning nil or blank keeps the image default. The callback also accepts a drop when `imageDrop` is off.
 
@@ -444,7 +446,7 @@ Syntax colors are one JSON object, or a `MarkdownSyntaxHighlighter.Colors` value
 
 ### Syntax theme file
 
-A theme file is a JSON object. Keys you leave out keep the built-in default. Unknown keys are ignored. When `emphasis` is present and `bold` or `italic` is left out, that role uses the emphasis color. Every heading level shares `heading`. Inline code and the body of a fenced block share `code`. `emphasis` colors the markers (`**`, `_`); `bold` and `italic` color the text inside them. `list` colors the marker, not the item text. `fence` colors the opening and closing fence lines. `comment` colors an HTML comment, markers and text, and defaults to a light gray (`tertiaryLabelColor`).
+A theme file is a JSON object. Keys you leave out keep the built-in default. Unknown keys are ignored. When `emphasis` is present and `bold` or `italic` is left out, that role uses the emphasis color. Every heading level shares `heading`. Inline code and the body of a fenced block share `code`. `emphasis` colors the markers (`**`, `_`); `bold` and `italic` color the text inside them. `list` colors the marker, not the item text. `fence` colors the opening and closing fence lines. `comment` colors an HTML comment, markers and text, and defaults to a light gray (`tertiaryLabelColor`). It also colors a CriticMarkup comment, `{>>note<<}`. `{==hi==}` uses `highlight`. `{--gone--}` and the old side of `{~~old~>new~~}` use `strikethrough` and are drawn with a strike. `{++added++}` and the new side use `addition`.
 
 | Key | What it paints | Default |
 |-----|----------------|---------|
@@ -463,6 +465,7 @@ A theme file is a JSON object. Keys you leave out keep the built-in default. Unk
 | `wiki` | `[[wiki link]]`, brackets and title | `systemIndigo` |
 | `rule` | A thematic break on its own line (`---`, `***`, `___`) | `tertiaryLabelColor` |
 | `table` | Pipes in a table row | `secondaryLabelColor` |
+| `addition` | CriticMarkup `{++addition++}` and the new side of `{~~old~>new~~}` | `systemGreen` |
 
 Each value is a hex color or a system color name. Hex is fixed sRGB: `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`. The leading `#` is optional. Names follow light and dark mode:
 
@@ -484,7 +487,8 @@ Each value is a hex color or a system color name. Hex is fixed sRGB: `#RGB`, `#R
   "highlight": "systemYellow",
   "wiki": "systemIndigo",
   "rule": "tertiaryLabelColor",
-  "table": "secondaryLabelColor"
+  "table": "secondaryLabelColor",
+  "addition": "systemGreen"
 }
 ```
 

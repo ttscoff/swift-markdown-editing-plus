@@ -49,7 +49,7 @@ final class DemoDocument: ObservableObject {
         - Tasks: select lines and press ⌥⌘T to make them tasks, or to remove the boxes when every line is already a task. ⌘D checks them. Click a box to toggle it
         - Wiki links: type `[[` then complete a sample title
         - Reference links: type `][` after a label to complete an id from the definitions below
-        - CriticMarkup wrap and cleanup via the text view actions
+        - CriticMarkup: Edit → CriticMarkup. Accept and Reject cover the selection. Accept All and Reject All cover the document
 
         - [ ] Click this checkbox
         - [x] Already checked

@@ -42,6 +42,40 @@ struct MarkdownEditingDemoApp: App {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
             }
 
+            CommandGroup(after: .pasteboard) {
+                Menu("CriticMarkup") {
+                    Button("Addition") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownCriticAddition(_:)))
+                    }
+                    Button("Deletion") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownCriticDeletion(_:)))
+                    }
+                    Button("Highlight") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownCriticHighlight(_:)))
+                    }
+                    Button("Comment") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownCriticComment(_:)))
+                    }
+                    Button("Substitution") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownCriticSubstitution(_:)))
+                    }
+                    Divider()
+                    Button("Accept") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownAcceptCritic(_:)))
+                    }
+                    Button("Reject") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownRejectCritic(_:)))
+                    }
+                    Divider()
+                    Button("Accept All") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownAcceptAllCritic(_:)))
+                    }
+                    Button("Reject All") {
+                        DemoEditorActions.criticMarkup(#selector(MarkdownTextView.markdownRejectAllCritic(_:)))
+                    }
+                }
+            }
+
             MagicLinkCommands()
             FocusModeCommands()
             TypewriterModeCommands()

@@ -151,6 +151,25 @@ final class SyntaxHighlightTests: XCTestCase {
         XCTAssertTrue(spans.contains { $0.kind == .code })
     }
 
+    func testCriticMarkupSpans() {
+        let text = "{++add++} {--del--} {==hi==} {>>note<<} {~~old~>new~~}"
+        let spans = MarkdownSyntaxSpans.spans(in: text)
+        func snippet(_ kind: MarkdownSyntaxSpans.Kind) -> [String] {
+            spans.filter { $0.kind == kind }.map { (text as NSString).substring(with: $0.range) }
+        }
+        XCTAssertEqual(snippet(.criticAddition), ["{++add++}", "new~~}"])
+        XCTAssertEqual(snippet(.criticDeletion), ["{--del--}", "{~~old~>"])
+        XCTAssertTrue(snippet(.highlight).contains("{==hi==}"))
+        XCTAssertTrue(snippet(.comment).contains("{>>note<<}"))
+    }
+
+    func testCriticMarkupInsideAFenceStaysCode() {
+        let text = "```\n{++add++}\n```"
+        let spans = MarkdownSyntaxSpans.spans(in: text)
+        XCTAssertFalse(spans.contains { $0.kind == .criticAddition })
+        XCTAssertTrue(spans.contains { $0.kind == .code })
+    }
+
     func testHeadingLevelsAreDetected() {
         let text = "# One\n## Two\n### Three"
         let spans = MarkdownSyntaxSpans.spans(in: text)

@@ -53,44 +53,97 @@ public enum CriticMarkup {
         return TextEdit.insert(pair, at: context.selectedRange.location, cursorOffset: (prefix as NSString).length)
     }
 
+    /// Accepts every mark the selection touches. A caret with no selection accepts
+    /// the mark that contains it.
     public static func accept(in context: EditingContext) -> TextEdit? {
-        guard let span = span(at: context.selectedRange.location, in: context.text) else {
-            return nil
+        resolve(in: context, accepting: true, entireDocument: false)
+    }
+
+    /// Rejects every mark the selection touches. A caret with no selection rejects
+    /// the mark that contains it.
+    public static func reject(in context: EditingContext) -> TextEdit? {
+        resolve(in: context, accepting: false, entireDocument: false)
+    }
+
+    /// Accepts every CriticMarkup mark in the document.
+    public static func acceptAll(in context: EditingContext) -> TextEdit? {
+        resolve(in: context, accepting: true, entireDocument: true)
+    }
+
+    /// Rejects every CriticMarkup mark in the document.
+    public static func rejectAll(in context: EditingContext) -> TextEdit? {
+        resolve(in: context, accepting: false, entireDocument: true)
+    }
+
+    private static func resolve(
+        in context: EditingContext,
+        accepting: Bool,
+        entireDocument: Bool
+    ) -> TextEdit? {
+        let spans = allSpans(in: context.text)
+        let chosen: [Span]
+        if entireDocument {
+            chosen = spans
+        } else if context.selectedRange.length == 0 {
+            chosen = span(at: context.selectedRange.location, in: context.text).map { [$0] } ?? []
+        } else {
+            let selection = context.selectedRange
+            chosen = spans.filter { NSIntersectionRange($0.range, selection).length > 0 }
         }
-        let accepted: String
-        switch span.kind {
-        case .addition, .highlight:
-            accepted = span.inner
-        case .deletion, .comment:
-            accepted = ""
-        case .substitution:
-            accepted = span.substitutionNew ?? span.inner
+        return edit(spans: chosen, accepting: accepting, in: context.text)
+    }
+
+    private static func edit(spans: [Span], accepting: Bool, in text: String) -> TextEdit? {
+        let sorted = spans.sorted { $0.range.location < $1.range.location }
+        var chosen: [Span] = []
+        var cursor = 0
+        for span in sorted {
+            if !chosen.isEmpty, span.range.location < cursor { continue }
+            chosen.append(span)
+            cursor = NSMaxRange(span.range)
         }
+        guard let first = chosen.first, let last = chosen.last else { return nil }
+        let ns = text as NSString
+        let start = first.range.location
+        let end = NSMaxRange(last.range)
+        var built = ""
+        var position = start
+        for span in chosen {
+            if span.range.location > position {
+                built += ns.substring(with: NSRange(location: position, length: span.range.location - position))
+            }
+            built += accepting ? accepted(span) : rejected(span)
+            position = NSMaxRange(span.range)
+        }
+        let range = NSRange(location: start, length: end - start)
+        guard built != ns.substring(with: range) else { return nil }
         return TextEdit(
-            range: span.range,
-            replacement: accepted,
-            selectedRange: NSRange(location: span.range.location + (accepted as NSString).length, length: 0)
+            range: range,
+            replacement: built,
+            selectedRange: NSRange(location: start + (built as NSString).length, length: 0)
         )
     }
 
-    public static func reject(in context: EditingContext) -> TextEdit? {
-        guard let span = span(at: context.selectedRange.location, in: context.text) else {
-            return nil
+    private static func accepted(_ span: Span) -> String {
+        switch span.kind {
+        case .addition, .highlight:
+            return span.inner
+        case .deletion, .comment:
+            return ""
+        case .substitution:
+            return span.substitutionNew ?? span.inner
         }
-        let rejected: String
+    }
+
+    private static func rejected(_ span: Span) -> String {
         switch span.kind {
         case .addition, .comment, .highlight:
-            rejected = ""
+            return ""
         case .deletion:
-            rejected = span.inner
+            return span.inner
         case .substitution:
-            rejected = span.substitutionOld ?? ""
+            return span.substitutionOld ?? ""
         }
-        return TextEdit(
-            range: span.range,
-            replacement: rejected,
-            selectedRange: NSRange(location: span.range.location + (rejected as NSString).length, length: 0)
-        )
     }
 
     public static func selectNext(in context: EditingContext, backward: Bool) -> TextEdit? {

@@ -418,7 +418,9 @@ public final class MarkdownEditingController: NSObject {
              #selector(MarkdownTextView.markdownCriticComment(_:)),
              #selector(MarkdownTextView.markdownCriticSubstitution(_:)),
              #selector(MarkdownTextView.markdownAcceptCritic(_:)),
-             #selector(MarkdownTextView.markdownRejectCritic(_:)):
+             #selector(MarkdownTextView.markdownRejectCritic(_:)),
+             #selector(MarkdownTextView.markdownAcceptAllCritic(_:)),
+             #selector(MarkdownTextView.markdownRejectAllCritic(_:)):
             return enabled(.criticMarkup)
         case #selector(MarkdownTextView.markdownCleanupLists(_:)):
             return enabled(.cleanupLists)
@@ -515,6 +517,12 @@ public final class MarkdownEditingController: NSObject {
         case #selector(MarkdownTextView.markdownRejectCritic(_:)):
             guard enabled(.criticMarkup) else { return false }
             return apply(CriticMarkup.reject(in: context))
+        case #selector(MarkdownTextView.markdownAcceptAllCritic(_:)):
+            guard enabled(.criticMarkup) else { return false }
+            return apply(CriticMarkup.acceptAll(in: context))
+        case #selector(MarkdownTextView.markdownRejectAllCritic(_:)):
+            guard enabled(.criticMarkup) else { return false }
+            return apply(CriticMarkup.rejectAll(in: context))
         case #selector(MarkdownTextView.markdownCleanupLists(_:)):
             guard enabled(.cleanupLists) else { return false }
             return apply(CleanupCommands.cleanupLists(in: context))
