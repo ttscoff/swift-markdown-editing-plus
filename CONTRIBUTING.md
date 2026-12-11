@@ -17,7 +17,7 @@ swift test
 swift test --filter CharacterPairingTests
 ```
 
-The package targets macOS 13. `swift test` is enough; the demo app is not part of the suite.
+The package targets macOS 12. `swift test` is enough; the demo app is not part of the suite.
 
 ## Pull requests
 

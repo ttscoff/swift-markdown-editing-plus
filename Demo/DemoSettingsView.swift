@@ -120,7 +120,7 @@ struct DemoSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .groupedSettingsForm()
         .padding()
         .frame(minWidth: 420, minHeight: 480)
     }
@@ -170,5 +170,16 @@ struct DemoSettingsView: View {
 
     private var tabWidthBinding: Binding<Int> {
         Binding(get: { prefs.tabWidth }, set: { prefs.tabWidth = $0 })
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func groupedSettingsForm() -> some View {
+        if #available(macOS 13.0, *) {
+            formStyle(.grouped)
+        } else {
+            self
+        }
     }
 }

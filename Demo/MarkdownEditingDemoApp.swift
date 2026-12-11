@@ -88,26 +88,17 @@ struct MarkdownEditingDemoApp: App {
 }
 
 private struct MagicLinkCommands: Commands {
-    @FocusedObject private var document: DemoDocument?
     @ObservedObject private var preferences = DemoPreferences.shared
 
     var body: some Commands {
         CommandMenu("Markdown") {
             Button("Magic Reference Link") {
-                if let document {
-                    document.magicReference()
-                } else {
-                    DemoEditorActions.magicReference()
-                }
+                DemoEditorActions.magicReference()
             }
             .markdownMenuShortcut(preferences.shortcuts(for: .magicReference))
 
             Button("Magic Footnote") {
-                if let document {
-                    document.magicFootnote()
-                } else {
-                    DemoEditorActions.magicFootnote()
-                }
+                DemoEditorActions.magicFootnote()
             }
             .markdownMenuShortcut(preferences.shortcuts(for: .magicFootnote))
 

@@ -6,7 +6,7 @@ Behaviors are reimplemented from Marked’s Markdown Dingus, nvALT, and the publ
 
 ## Requirements
 
-- macOS 13+
+- macOS 12+
 - Swift 5.9+
 
 ## Demo
@@ -561,7 +561,7 @@ Not included: live preview, Markdown processors, `nvalt://` wiki link attributes
 
 ### SwiftMarkdownEngine
 
-[SwiftMarkdownEngine](https://github.com/werk-42/swift-markdown-engine) is the editor inside [Nodes](https://nodes-web.com/). It is a different kind of library: TextKit 2, SwiftUI-hosted, macOS 14+, and it styles by shrinking markers and drawing images, math, and tables in place. This package keeps the Markdown source visible and adds typing behavior to an `NSTextView` the host already owns (macOS 13+). The rows below are behavior this package leaves to that engine. None of its sources are linked or copied. Typing that fits a source editor is in this package instead: HTML block paste, quote-aware multi-line paste, `[[` pairing, spelling quieted inside code, source colors for strikethrough, highlight, wiki links, rules, and table pipes, and a host callback for non-image file drops.
+[SwiftMarkdownEngine](https://github.com/werk-42/swift-markdown-engine) is the editor inside [Nodes](https://nodes-web.com/). It is a different kind of library: TextKit 2, SwiftUI-hosted, macOS 14+, and it styles by shrinking markers and drawing images, math, and tables in place. This package keeps the Markdown source visible and adds typing behavior to an `NSTextView` the host already owns (macOS 12+). The rows below are behavior this package leaves to that engine. None of its sources are linked or copied. Typing that fits a source editor is in this package instead: HTML block paste, quote-aware multi-line paste, `[[` pairing, spelling quieted inside code, source colors for strikethrough, highlight, wiki links, rules, and table pipes, and a host callback for non-image file drops.
 
 Already covered here, so they are not gaps: list and quote continuation, indent and outdent, task checkboxes (click the source `[ ]`), character pairing, bold and italic, source-level tables (Return adds a row, cleanup aligns columns), wiki title completion, typewriter scrolling, and dropping an image file in as `![name](path)`.
 

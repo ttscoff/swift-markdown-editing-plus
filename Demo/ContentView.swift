@@ -61,7 +61,6 @@ struct ContentView: View {
                 .accessibilityElement(children: .contain)
         }
         .navigationTitle(document.windowTitle)
-        .focusedObject(document)
     }
 
     private var focusBinding: Binding<MarkdownFocusMode> {

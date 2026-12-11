@@ -10,7 +10,7 @@ let demoInfoPlist = URL(fileURLWithPath: #filePath)
 let package = Package(
     name: "MarkdownEditing",
     platforms: [
-        .macOS(.v13)
+        .macOS(.v12)
     ],
     products: [
         .library(
