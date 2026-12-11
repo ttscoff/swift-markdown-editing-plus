@@ -6,6 +6,7 @@ public enum SemanticSelection {
         case word
         case delimiter
         case sentence
+        case cell
         case paragraph
         case block
         case structure
@@ -62,6 +63,8 @@ public enum SemanticSelection {
             return innermostDelimiter(containing: current, at: loc, in: text)
         case .sentence:
             return sentenceRange(at: loc, in: text)
+        case .cell:
+            return tableCellInterior(at: loc, in: text)
         case .paragraph:
             return ns.paragraphRange(for: NSRange(location: loc, length: 0))
         case .block:
@@ -101,14 +104,16 @@ public enum SemanticSelection {
     private static func sentenceRange(at location: Int, in text: String) -> NSRange? {
         let ns = text as NSString
         let para = ns.paragraphRange(for: NSRange(location: location, length: 0))
-        var start = para.location
-        var end = NSMaxRange(para)
+        // A sentence in a table stays inside the current cell.
+        let limit = tableCellInterior(at: location, in: text) ?? para
+        var start = limit.location
+        var end = NSMaxRange(limit)
         let punctuation = CharacterSet(charactersIn: ".!?")
         var foundStart = false
         var foundEnd = false
 
         var i = location
-        while i > para.location {
+        while i > limit.location {
             let ch = ns.character(at: i - 1)
             if let scalar = UnicodeScalar(ch), punctuation.contains(scalar) {
                 start = i
@@ -118,7 +123,7 @@ public enum SemanticSelection {
             i -= 1
         }
         i = location
-        while i < NSMaxRange(para) {
+        while i < NSMaxRange(limit) {
             let ch = ns.character(at: i)
             if let scalar = UnicodeScalar(ch), punctuation.contains(scalar) {
                 end = i + 1
@@ -136,6 +141,22 @@ public enum SemanticSelection {
 
         let range = NSRange(location: start, length: end - start)
         return range.length > 0 ? range : nil
+    }
+
+    /// Text between the pipes of the cell containing `location`, not the pipes.
+    /// Nil outside a table, inside a fence, on a pipe, or in an empty cell.
+    private static func tableCellInterior(at location: Int, in text: String) -> NSRange? {
+        guard !LineHelpers.locationIsInsideFence(in: text, location: location) else { return nil }
+        let line = LineHelpers.line(in: text, containing: location)
+        guard let parsed = TableEditing.lineRow(line) else { return nil }
+        let local = location - line.range.location
+        guard let span = TableEditing.span(in: parsed.spans, containing: local) else { return nil }
+        let start = line.range.location + span.start + 1
+        let end = line.range.location + span.end
+        guard end > start else { return nil }
+        let range = NSRange(location: start, length: end - start)
+        guard location >= range.location, location <= NSMaxRange(range) else { return nil }
+        return range
     }
 
     private static func contiguousBlock(at location: Int, in text: String) -> NSRange {
@@ -260,13 +281,14 @@ public enum SemanticSelection {
         // Brackets inside inline code are not pairs either: `[[` must not match
         // the `]` in `][` on the next line.
         let hidden = inlineCodeInteriors(in: ns)
+        let cellBoundaries = tableCellBoundaries(in: text)
         var best: NSRange?
         for (open, close) in pairs {
             let isCodeMarker = open == "`"
             var stack: [Int] = []
             for i in 0..<ns.length {
                 guard let ch = ns.character(atUTF16Offset: i) else { continue }
-                if ch == "\n" || ch == "\r" {
+                if ch == "\n" || ch == "\r" || cellBoundaries.contains(i) {
                     stack.removeAll()
                     continue
                 }
@@ -294,6 +316,27 @@ public enum SemanticSelection {
             }
         }
         return best
+    }
+
+    /// Pipe indexes that separate table cells. A pair must not cross one.
+    private static func tableCellBoundaries(in text: String) -> Set<Int> {
+        var bounds = Set<Int>()
+        let ns = text as NSString
+        var position = 0
+        while position < ns.length {
+            let line = LineHelpers.line(in: text, containing: position)
+            if !LineHelpers.locationIsInsideFence(in: text, location: line.range.location),
+               let parsed = TableEditing.lineRow(line) {
+                for span in parsed.spans {
+                    bounds.insert(line.range.location + span.start)
+                    bounds.insert(line.range.location + span.end)
+                }
+            }
+            let next = NSMaxRange(line.range)
+            if next <= position { break }
+            position = next
+        }
+        return bounds
     }
 
     /// Interiors of same-line backtick spans. The backticks themselves stay visible

@@ -49,7 +49,7 @@ These chords are the defaults. A host replaces or clears any of them on `Markdow
 | ⌃⌘↑ / ⌃⌘↓ | Move current block (paragraph) up / down. On a table row, the row moves. |
 | ⌥⌘→ | Start of the next sentence. See [Sentences](#sentences). |
 | ⌥⌘← | Start of this sentence, or the previous one when the caret is already there. See [Sentences](#sentences). |
-| ⌥⌘↑ / ⌥⌘↓ | Expand / shrink semantic selection. Paired characters match only on the current line, and brackets inside backticks stay inside the code span. In a list, the whole item is selected before the whole list. |
+| ⌥⌘↑ / ⌥⌘↓ | Expand / shrink semantic selection. Paired characters match only on the current line, and brackets inside backticks stay inside the code span. In a list, the whole item is selected before the whole list. In a table, the cell between the pipes is selected after the sentence and before the row. |
 | F6 or ⌃⌘R | Magic reference link |
 | F7 or ⌃⌘F | Magic footnote |
 

@@ -122,6 +122,39 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertEqual(next.range, NSRange(location: 0, length: 11))
     }
 
+    func testSemanticExpandSelectsTheTableCellAfterTheSentence() {
+        let text = "| One two. Three four. | other |\n"
+        let four = (text as NSString).range(of: "four").location
+        var range = NSRange(location: four, length: 0)
+        var sentence: NSRange?
+        for _ in 0..<5 {
+            guard let next = SemanticSelection.expand(
+                in: EditingContext(text: text, selectedRange: range)
+            ) else { break }
+            let snippet = (text as NSString).substring(with: next.range)
+            if snippet.contains("Three four."), !snippet.contains("One two") {
+                sentence = next.range
+                XCTAssertFalse(snippet.contains("other"))
+                XCTAssertFalse(snippet.contains("|"))
+                break
+            }
+            range = next.range
+        }
+        XCTAssertNotNil(sentence)
+        let cell = SemanticSelection.expand(
+            in: EditingContext(text: text, selectedRange: sentence!)
+        )!
+        let inside = (text as NSString).substring(with: cell.range)
+        XCTAssertTrue(inside.contains("One two."))
+        XCTAssertTrue(inside.contains("Three four."))
+        XCTAssertFalse(inside.contains("other"))
+        XCTAssertFalse(inside.contains("|"))
+        let row = SemanticSelection.expand(
+            in: EditingContext(text: text, selectedRange: cell.range)
+        )!
+        XCTAssertTrue((text as NSString).substring(with: row.range).contains("other"))
+    }
+
     func testSemanticExpandSelectsTheWholeListItemBeforeTheList() {
         let text = """
         intro
