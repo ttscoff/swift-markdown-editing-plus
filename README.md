@@ -23,7 +23,7 @@ If a previous run is still sitting in the background with no window, quit it fro
 
 ### Notable shortcuts
 
-Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) when the related feature is on and that chord is still assigned. CriticMarkup and cleanup expose actions but have no default keys — wire those from your own menus.
+Built into `MarkdownEditingController.handleKeyDown` (and `MarkdownTextView`) when the related feature is on and that chord is still assigned. CriticMarkup and cleanup expose actions but have no default keys. The action names are in [Menu actions](#menu-actions).
 
 These chords are the defaults. A host replaces or clears any of them on `MarkdownEditingConfiguration`.
 
@@ -245,11 +245,16 @@ final class MyEditor: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if let string = NSPasteboard.general.string(forType: .string),
+        let pasteboard = NSPasteboard.general
+        if let string = pasteboard.string(forType: .string),
            markdown.handleMultiCursorPaste(string) {
             return
         }
-        if let string = NSPasteboard.general.string(forType: .string),
+        if let html = pasteboard.string(forType: .html),
+           markdown.handleHTMLPaste(html) {
+            return
+        }
+        if let string = pasteboard.string(forType: .string),
            markdown.handlePaste(clipboard: string) {
             return
         }
@@ -292,6 +297,16 @@ final class MyEditor: NSTextView {
 ```
 
 The package does **not** swizzle `NSTextView`. Forwarding keeps your undo stack, storage, and existing overrides intact.
+
+That sample is the typing path. `MarkdownTextView` also handles clicks, completion, file drops, and the custom caret. A plain `NSTextView` does not, until you forward the same events.
+
+- A checkbox click calls `markdown.handleMouseDown(at:)` with the UTF-16 index under the pointer. Command-click and Option-drag carets are implemented on `MarkdownTextView`.
+- The custom caret is drawn by `MarkdownTextView`. `setCaretStyle` on another text view leaves the system bar.
+- Reference, footnote, and wiki completion need `rangeForUserCompletion`, `completions(forPartialWordRange:indexOfSelectedItem:)`, and `insertCompletion(_:forPartialWordRange:movement:isFinal:)`. Ask the controller for `rangeForUserCompletion()`, `completions(forPartialWordRange:)`, and `finalizeCompletionWord` before calling `super`.
+- An image or other file drop needs `draggingEntered`, `draggingUpdated`, `prepareForDragOperation`, and `performDragOperation`. The drop builds its Markdown and calls `markdown.insertMarkdown(_:at:)`. `documentURL` and `fileDropMarkdown` are on the controller.
+- A URL on the pasteboard goes to `handlePaste(clipboard:isURL:)` before the plain string. The paste override above already tries HTML first, so `smartHTMLPaste` can run.
+
+Syntax highlighting, focus, typewriter scrolling, invisibles, and line numbers follow `attach` and text changes. You do not forward those. Turning on `lineNumbers` installs a ruler on the enclosing scroll view.
 
 ## Preference layers
 
@@ -345,7 +360,7 @@ Character pairing only inserts a closer after whitespace or at the start of a li
 
 ### Caret
 
-The insertion caret stays AppKit's bar until the host sets a style. `setCaretStyle` fixes the shape, color, and motion in code. A host that wants its users to choose binds a provider and can embed `CaretStyleEditor`. No call is required to keep the system caret.
+The insertion caret stays AppKit's bar until the host sets a style. Drawing that style requires `MarkdownTextView`. `setCaretStyle` fixes the shape, color, and motion in code. A host that wants its users to choose binds a provider and can embed `CaretStyleEditor`. No call is required to keep the system caret.
 
 ```swift
 configuration.setCaretStyle(CaretStyle(shape: .block, motion: .steady))
@@ -380,6 +395,27 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 | nvALT extras | `taskLists`, `markTaskDone`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `tableMonospace`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, `codeSpellingExclusion` |
+
+These stay **off** until you enable them: `bracePairing`, `highlightWrap`, `strikethroughWrap`, `softTabs`, `wikiCompletion`, `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, and `tableEditing`. Every other flag in the table starts on, including `tableMonospace`. `wikiCompletion` also needs titles from the delegate. `showInvisibles` marks spaces, tabs, and line breaks. `highlightGremlins` marks deceptive invisibles (NBSP, ZWSP, BOM, bidi controls), and leaves everyday characters such as `—` and `⌘` alone. `lineNumbers` installs a ruler on the enclosing scroll view.
+
+### Menu actions
+
+Cleanup and CriticMarkup have no default keys. `MarkdownTextView` implements the actions below. Point the menu item at the first responder. On your own subclass, declare the same method and call `markdown.handleCommand` with that selector. Each one still checks its feature flag. With no selection, a cleanup runs on the whole document, and a CriticMarkup wrap inserts empty markers at the caret.
+
+| Action | What it does |
+|--------|----------------|
+| `markdownCleanupLists:` | Clean up list markers in the selection, or the document when nothing is selected |
+| `markdownCleanupParagraphs:` | Join wrapped lines into paragraphs |
+| `markdownCleanupTables:` | Pad table columns to the alignment row |
+| `markdownCleanupSmartTypography:` | Turn curly quotes, dashes, and ellipses into straight Markdown |
+| `markdownCleanupFull:` | Run typography, lists, tables, then paragraphs |
+| `markdownCriticAddition:` | Wrap the selection as a CriticMarkup addition |
+| `markdownCriticDeletion:` | Wrap the selection as a deletion |
+| `markdownCriticHighlight:` | Wrap the selection as a highlight |
+| `markdownCriticComment:` | Wrap the selection as a comment |
+| `markdownCriticSubstitution:` | Wrap the selection as a substitution |
+| `markdownAcceptCritic:` | Accept CriticMarkup in the selection |
+| `markdownRejectCritic:` | Reject CriticMarkup in the selection |
 
 **`imageDrop`** (default on) inserts `![name](path)` when an image file is dropped. Set `textView.markdownController.documentURL` to the open file so the path is relative to that folder. An unsaved document, or a file on another volume, gets an absolute path. A host that wants other files (or its own image markup) sets `fileDropMarkdown`. Returning nil or blank keeps the image default. The callback also accepts a drop when `imageDrop` is off.
 
