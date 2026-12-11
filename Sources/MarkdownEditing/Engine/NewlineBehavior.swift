@@ -151,8 +151,8 @@ public enum NewlineBehavior {
     }
 
     /// Return on a wrapped/continuation paragraph inside a list item should not
-    /// drop to column 0 — match this line’s indent. Blank / whitespace-only lines
-    /// break out (next line starts at column 0).
+    /// drop to column 0 — match this line’s indent. A line that is only that
+    /// indent is cleared, and the caret stays on it.
     private static func indentedContinuationNewline(
         in text: String,
         line: LineInfo,
@@ -162,9 +162,19 @@ public enum NewlineBehavior {
         if LineHelpers.listMatch(in: line.content) != nil { return nil }
         if LineHelpers.blockquotePrefix(of: line.content) != nil { return nil }
 
-        // Blank or indent-only: do not continue / stack indentation.
+        // An indent-only line is the blank row left after continuing an indented
+        // line. Clear it and stay there. Its line break is the blank line.
         let lineIsBlank = line.content.trimmingCharacters(in: .whitespaces).isEmpty
-        if lineIsBlank { return nil }
+        if lineIsBlank {
+            guard !line.indent.isEmpty else { return nil }
+            let contentLength = (line.content as NSString).length
+            guard contentLength > 0 else { return nil }
+            return TextEdit(
+                range: NSRange(location: line.range.location, length: contentLength),
+                replacement: "",
+                selectedRange: NSRange(location: line.range.location, length: 0)
+            )
+        }
 
         // Leave start-of-line Return alone (opens a blank line above).
         if location <= line.range.location { return nil }

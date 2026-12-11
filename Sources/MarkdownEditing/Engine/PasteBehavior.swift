@@ -164,10 +164,24 @@ public enum PasteBehavior {
 
     private static func isURL(_ string: String) -> Bool {
         if string.contains(" "), !string.contains("%20") { return false }
-        guard let url = URL(string: string), let scheme = url.scheme?.lowercased() else {
+        guard let url = URL(string: string),
+              let scheme = url.scheme,
+              isURLScheme(scheme),
+              string.count > scheme.count + 1 else {
             return false
         }
-        return ["http", "https", "mailto", "ftp"].contains(scheme)
+        return true
+    }
+
+    /// RFC 3986 scheme: a letter, then letters, digits, `+`, `-`, or `.`.
+    private static func isURLScheme(_ scheme: String) -> Bool {
+        guard let first = scheme.unicodeScalars.first, CharacterSet.letters.contains(first) else {
+            return false
+        }
+        let allowed = CharacterSet.letters
+            .union(.decimalDigits)
+            .union(.init(charactersIn: "+-."))
+        return scheme.unicodeScalars.dropFirst().allSatisfy { allowed.contains($0) }
     }
 
     private static func detectPasteIndent(_ lines: [String]) -> String {

@@ -324,25 +324,25 @@ final class TableEditingTests: XCTestCase {
         )
     }
 
-    func testReturnOnAnEmptyLastRowLeavesTheTable() {
+    func testReturnOnAWhitespaceRowStaysOnThatRow() {
         XCTAssertEqual(
             pressReturn("| a | b |\n| --- | --- |\n| ‸ | |\nnext"),
-            "| a   | b   |\n| --- | --- |\n‸\nnext"
+            "| a   | b   |\n| --- | --- |\n|‸     |     |\nnext"
         )
         XCTAssertEqual(
             pressReturn("| a | b |\n| --- | --- |\n| ‸ | |\n\nnext"),
-            "| a   | b   |\n| --- | --- |\n‸\nnext"
+            "| a   | b   |\n| --- | --- |\n|‸     |     |\n\nnext"
         )
         XCTAssertEqual(
             pressReturn("| a | b |\n| --- | --- |\n| ‸ | |"),
-            "| a   | b   |\n| --- | --- |\n‸"
+            "| a   | b   |\n| --- | --- |\n|‸     |     |"
         )
     }
 
-    func testReturnOnAnEmptyMiddleRowMovesDown() {
+    func testReturnOnAnEmptyMiddleRowStaysThere() {
         XCTAssertEqual(
             pressReturn("| a | b |\n| --- | --- |\n| ‸ | |\n| one | two |"),
-            "| a   | b   |\n| --- | --- |\n|     |     |\n| ‸one | two |"
+            "| a   | b   |\n| --- | --- |\n|‸     |     |\n| one | two |"
         )
     }
 
@@ -353,14 +353,14 @@ final class TableEditingTests: XCTestCase {
         )
         XCTAssertEqual(
             pressReturn("| ‸ | |\n| --- | --- |"),
-            "|     |     |\n| --- | --- |\n|‸     |     |"
+            "|‸     |     |\n| --- | --- |"
         )
     }
 
-    func testReturnOnAnEmptyRowUnderASeparatorLeavesTheTable() {
+    func testReturnOnAnEmptyRowUnderASeparatorStaysOnThatRow() {
         XCTAssertEqual(
             pressReturn("| --- | --- |\n| ‸ | |"),
-            "| --- | --- |\n‸"
+            "| --- | --- |\n|‸     |     |"
         )
     }
 
@@ -411,6 +411,17 @@ final class TableEditingTests: XCTestCase {
             | three | four |
             """
         )
+        let atEndOfRow = commandReturn("| a | b |\n| --- | --- |\n| one | two |‸", above: true)
+        XCTAssertEqual(
+            atEndOfRow,
+            """
+            | a   | b   |
+            | --- | --- |
+            |‸     |     |
+            | one | two |
+            """
+        )
+
         let aboveHeader = commandReturn("| ‸a | b |\n| --- | --- |\n| one | two |", above: true)
         XCTAssertEqual(
             aboveHeader,
@@ -452,6 +463,46 @@ final class TableEditingTests: XCTestCase {
             in: EditingContext(text: "plain", selectedRange: NSRange(location: 5, length: 0))
         )
         XCTAssertNil(edit)
+    }
+
+    func testMoveColumnRightSwapsThatColumnAndKeepsTheCaretInIt() {
+        let text = "| a | b | c |\n| --- | --- | ---: |\n| 1 | 2 | 3 |"
+        let caret = (text as NSString).range(of: "b").location
+        let edit = TableEditing.moveColumn(
+            in: EditingContext(text: text, selectedRange: NSRange(location: caret, length: 0)),
+            right: true
+        )
+        let applied = (text as NSString).replacingCharacters(in: edit?.range ?? NSRange(), with: edit?.replacement ?? "")
+        XCTAssertEqual(
+            applied,
+            """
+            | a   |    c | b   |
+            | --- | ---: | --- |
+            | 1   |    3 | 2   |
+            """
+        )
+        let caretText = (applied as NSString).substring(with: NSRange(location: edit?.selectedRange.location ?? 0, length: 1))
+        XCTAssertEqual(caretText, "b")
+    }
+
+    func testMoveColumnLeftFromTheFirstColumnStaysPut() {
+        let text = "| a | b |\n| --- | --- |"
+        let caret = (text as NSString).range(of: "a").location
+        let edit = TableEditing.moveColumn(
+            in: EditingContext(text: text, selectedRange: NSRange(location: caret, length: 0)),
+            right: false
+        )
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.selectedRange.location, caret)
+    }
+
+    func testMoveColumnOutsideATableIsNil() {
+        XCTAssertNil(
+            TableEditing.moveColumn(
+                in: EditingContext(text: "plain", selectedRange: NSRange(location: 0, length: 0)),
+                right: true
+            )
+        )
     }
 
     @MainActor
@@ -553,5 +604,45 @@ final class TableEditingTests: XCTestCase {
         XCTAssertTrue(tabController.handleTab(backtab: false))
         XCTAssertTrue(tabView.string.contains("- item"))
         XCTAssertNotEqual(tabView.string, "- item")
+    }
+
+    @MainActor
+    func testControlCommandArrowsMoveAColumnOnlyInsideATable() {
+        let source = "| a | b | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |"
+        let caret = (source as NSString).range(of: "b").location
+        let (on, onView) = controller(source, caret: caret, tableEditing: true)
+        XCTAssertTrue(on.handleKeyDown(arrow(keyCode: 124)))
+        XCTAssertFalse(onView.string.contains("\t"))
+        let header = onView.string.components(separatedBy: "\n")[0]
+        let cells = header.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        XCTAssertEqual(cells, ["a", "c", "b"])
+
+        let first = (source as NSString).range(of: "a").location
+        let (edge, edgeView) = controller(source, caret: first, tableEditing: true)
+        XCTAssertTrue(edge.handleKeyDown(arrow(keyCode: 123)))
+        XCTAssertEqual(edgeView.string, source)
+
+        let (off, offView) = controller(source, caret: caret, tableEditing: false)
+        XCTAssertTrue(off.handleKeyDown(arrow(keyCode: 124)))
+        XCTAssertEqual(offView.string, "| a | \tb | c |\n| --- | --- | --- |\n| 1 | 2 | 3 |")
+
+        let (outside, outsideView) = controller("plain", caret: 0, tableEditing: true)
+        XCTAssertTrue(outside.handleKeyDown(arrow(keyCode: 124)))
+        XCTAssertEqual(outsideView.string, "\tplain")
+    }
+
+    private func arrow(keyCode: UInt16) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.control, .command],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: keyCode
+        )!
     }
 }

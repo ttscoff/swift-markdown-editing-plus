@@ -149,5 +149,75 @@ final class CharacterPairingTests: XCTestCase {
             "[]"
         )
     }
+
+    func testBacktickOnMultipleLinesWrapsAFenceAndLeavesTheCaretAfterIt() {
+        let text = "alpha\nbeta\ngamma"
+        let selection = NSRange(location: 0, length: (text as NSString).range(of: "alpha\nbeta").length)
+        let ctx = EditingContext(text: text, selectedRange: selection)
+        let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "```\nalpha\nbeta\n```")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: (edit?.replacement as NSString?)!.length + 1, length: 0))
+        let applied = (text as NSString).replacingCharacters(in: selection, with: edit?.replacement ?? "")
+        XCTAssertEqual(applied, "```\nalpha\nbeta\n```\ngamma")
+    }
+
+    func testBacktickOnOneLineStaysInlineCode() {
+        let ctx = EditingContext(text: "alpha\nbeta", selectedRange: NSRange(location: 0, length: 5))
+        let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "`alpha`")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 1, length: 5))
+
+        let withNewline = EditingContext(text: "alpha\nbeta", selectedRange: NSRange(location: 0, length: 6))
+        XCTAssertEqual(
+            CharacterPairing.edit(inserting: "`", in: withNewline, options: options)?.replacement,
+            "`alpha\n`"
+        )
+    }
+
+    func testBacktickFenceStartsOnItsOwnLine() {
+        let text = "keep alpha\nbeta"
+        let selection = (text as NSString).range(of: "alpha\nbeta")
+        let ctx = EditingContext(text: text, selectedRange: selection)
+        let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "\n```\nalpha\nbeta\n```\n")
+        XCTAssertEqual(
+            edit?.selectedRange,
+            NSRange(location: selection.location + (edit?.replacement as NSString?)!.length, length: 0)
+        )
+    }
+
+    @MainActor
+    func testHandleInsertFencesAMultiLineSelection() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "alpha\nbeta\ngamma"
+        textView.setSelectedRange(NSRange(location: 0, length: 10))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+
+        XCTAssertTrue(controller.handleInsert("`"))
+        XCTAssertEqual(textView.string, "```\nalpha\nbeta\n```\ngamma")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 19, length: 0))
+    }
+
+    @MainActor
+    func testHandleInsertLeavesAMultiLineBacktickInlineWhenFencePairingIsOff() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "alpha\nbeta"
+        textView.setSelectedRange(NSRange(location: 0, length: 10))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.codeFencePairing, enabled: false)
+
+        XCTAssertTrue(controller.handleInsert("`"))
+        XCTAssertEqual(textView.string, "`alpha\nbeta`")
+    }
+
+    func testBacktickFenceIsInlineWhenTheFlagIsOff() {
+        let text = "alpha\nbeta"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 0, length: (text as NSString).length))
+        let off = CharacterPairing.Options(enableCodeFenceWrap: false)
+        let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: off)
+        XCTAssertEqual(edit?.replacement, "`alpha\nbeta`")
+    }
 }
 

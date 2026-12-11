@@ -261,13 +261,15 @@ public final class MarkdownEditingController: NSObject {
             enableBracePairing: enabled(.bracePairing),
             enableHighlightWrap: enabled(.highlightWrap),
             enableStrikethroughWrap: enabled(.strikethroughWrap),
-            enableWikiLinkPairing: enabled(.wikiLinkPairing)
+            enableWikiLinkPairing: enabled(.wikiLinkPairing),
+            enableCodeFenceWrap: enabled(.codeFencePairing)
         )
         guard options.enableStandardPairs
             || options.enableBracePairing
             || options.enableHighlightWrap
             || options.enableStrikethroughWrap
-            || options.enableWikiLinkPairing else {
+            || options.enableWikiLinkPairing
+            || options.enableCodeFenceWrap else {
             return false
         }
         return apply(CharacterPairing.edit(inserting: string, in: context, options: options))
@@ -309,6 +311,17 @@ public final class MarkdownEditingController: NSObject {
         }
 
         return indentOrOutdent(backtab: backtab)
+    }
+
+    /// Moves the caret's column when table editing is on and the caret is in a table.
+    /// False outside a table, so the chord can still indent.
+    private func moveTableColumn(right: Bool) -> Bool {
+        guard enabled(.tableEditing), let context = context() else { return false }
+        guard let edit = TableEditing.moveColumn(in: context, right: right) else { return false }
+        if multiCursorIsActive() {
+            clearMultiCursor()
+        }
+        return apply(edit)
     }
 
     /// Indent / outdent without Tab’s magic-link completion.
@@ -571,8 +584,10 @@ public final class MarkdownEditingController: NSObject {
         case .outdent:
             return indentOrOutdent(backtab: true)
         case .indentByArrow:
+            if moveTableColumn(right: true) { return true }
             return handleTab(backtab: false)
         case .outdentByArrow:
+            if moveTableColumn(right: false) { return true }
             return handleTab(backtab: true)
         case .commandReturn:
             clearMultiCursor()

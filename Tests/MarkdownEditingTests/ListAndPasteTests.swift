@@ -133,6 +133,19 @@ final class ListAndPasteTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "<https://example.com>")
     }
 
+    func testURLPasteAcceptsAnyScheme() {
+        let ctx = EditingContext(text: "", selectedRange: NSRange(location: 0, length: 0))
+        let url = "hook://email/1a264e57820.341e08ce16854.1031728017187041744%40pizazoo.com"
+        let edit = PasteBehavior.urlPaste(url: url, in: ctx)
+        XCTAssertEqual(edit?.replacement, "<\(url)>")
+    }
+
+    func testURLPasteRejectsASchemeWithNothingAfterIt() {
+        let ctx = EditingContext(text: "", selectedRange: NSRange(location: 0, length: 0))
+        XCTAssertNil(PasteBehavior.urlPaste(url: "http:", in: ctx))
+        XCTAssertNil(PasteBehavior.urlPaste(url: "not a url", in: ctx))
+    }
+
     func testURLPasteAfterDefinitionMarkerIsBare() {
         let text = "[1]: "
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 5, length: 0))

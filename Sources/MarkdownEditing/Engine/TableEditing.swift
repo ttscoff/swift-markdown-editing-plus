@@ -40,8 +40,60 @@ public enum TableEditing {
     /// Inserts a blank row above or below the caret's row. Returns nil outside a table.
     /// The alignment row stays directly under the header.
     public static func insertRow(in context: EditingContext, above: Bool) -> TextEdit? {
-        guard let block = Block.find(in: context) else { return nil }
+        guard let block = blockForRowInsert(in: context) else { return nil }
         return block.insertRow(above: above, in: context)
+    }
+
+    /// The row under the caret, including a caret in the indent or past the closing pipe.
+    /// A caret in either of those spots is still on the row, so inserting a row stays in the table.
+    private static func blockForRowInsert(in context: EditingContext) -> Block? {
+        if let block = Block.find(in: context) { return block }
+        let caret = min(max(0, context.selectedRange.location), context.utf16Length)
+        let line = LineHelpers.line(in: context.text, containing: caret)
+        guard !LineHelpers.locationIsInsideFence(in: context.text, location: line.range.location) else {
+            return nil
+        }
+        guard let origin = lineRow(line), let first = origin.spans.first, let last = origin.spans.last else {
+            return nil
+        }
+        let local = caret - line.range.location
+        let clamped = min(max(local, first.start), last.end)
+        let probe = EditingContext(
+            text: context.text,
+            selectedRange: NSRange(location: line.range.location + clamped, length: 0),
+            style: context.style
+        )
+        return Block.find(in: probe)
+    }
+
+    /// Swaps the caret's column with the neighbor on that side, in every row.
+    /// The alignment marker moves with the column. Nil outside a table. At either
+    /// edge the caret stays and the text is unchanged.
+    public static func moveColumn(in context: EditingContext, right: Bool) -> TextEdit? {
+        let probe = EditingContext(
+            text: context.text,
+            selectedRange: NSRange(location: context.selectedRange.location, length: 0),
+            style: context.style
+        )
+        guard var block = Block.find(in: probe) else { return nil }
+        let rows = TableLayout.rectangularize(block.rows)
+        let count = rows.map(\.cells.count).max() ?? 0
+        let destination = block.column + (right ? 1 : -1)
+        guard destination >= 0, destination < count else {
+            return TextEdit.moveCursor(to: context.selectedRange.location)
+        }
+        var swapped = rows
+        for index in swapped.indices {
+            swapped[index].cells.swapAt(block.column, destination)
+        }
+        block.rows = swapped
+        return block.edit(
+            in: context,
+            row: block.row,
+            column: destination,
+            offset: block.offset,
+            atStart: false
+        )
     }
 
     /// `| word` is not a row yet. Tab closes that cell, adds the row's closing
@@ -332,18 +384,19 @@ extension TableEditing.Block {
             return copy.edit(in: context, row: row + 2, column: 0, offset: 0, atStart: true)
         }
 
+        let empty = rows[row].cells.allSatisfy { $0.content.isEmpty }
+        if empty {
+            var copy = self
+            copy.rows = rows
+            return copy.edit(in: context, row: row, column: 0, offset: 0, atStart: true)
+        }
+
         if let destination = rows.indices.first(where: { index in
             index > row && rows[index].cells.contains { $0.separator == nil }
         }) {
             var copy = self
             copy.rows = rows
             return copy.edit(in: context, row: destination, column: 0, offset: 0, atStart: true)
-        }
-
-        let empty = rows[row].cells.allSatisfy { $0.content.isEmpty }
-        if empty, row > 0 {
-            rows.remove(at: row)
-            return leave(rows: rows, in: context)
         }
 
         let count = rows.map(\.cells.count).max() ?? 1
@@ -420,33 +473,6 @@ extension TableEditing.Block {
         }
 
         return place(blankRow(like: anchor), at: anchor)
-    }
-
-    func leave(rows: [TableLayout.Row], in context: EditingContext) -> TextEdit {
-        let body = TableLayout.format(rows)
-        let ns = context.text as NSString
-        let after = NSMaxRange(range)
-        let replacement: String
-        let caret: Int
-        if after >= ns.length {
-            replacement = body + "\n"
-            caret = (replacement as NSString).length
-        } else {
-            let next = LineHelpers.line(in: context.text, containing: after)
-            let blank = next.content.trimmingCharacters(in: .whitespaces).isEmpty
-            if blank {
-                replacement = body + "\n"
-                caret = (replacement as NSString).length
-            } else {
-                replacement = body + "\n\n"
-                caret = ((body + "\n") as NSString).length
-            }
-        }
-        return TextEdit(
-            range: range,
-            replacement: replacement,
-            selectedRange: NSRange(location: range.location + caret, length: 0)
-        )
     }
 
     func caretLocation(in lines: [String], row: Int, column: Int, offset: Int, atStart: Bool) -> Int {

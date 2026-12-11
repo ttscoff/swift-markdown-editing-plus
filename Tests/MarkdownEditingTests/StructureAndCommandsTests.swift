@@ -122,6 +122,95 @@ final class StructureAndCommandsTests: XCTestCase {
         XCTAssertEqual(next.range, NSRange(location: 0, length: 11))
     }
 
+    func testSemanticExpandSelectsTheWholeListItemBeforeTheList() {
+        let text = """
+        intro
+
+        - one
+        - two continues
+          onto the next line
+        - three
+        """
+        let onto = (text as NSString).range(of: "onto").location
+        var range = NSRange(location: onto, length: 0)
+        var item: NSRange?
+        for _ in 0..<6 {
+            let next = SemanticSelection.expand(
+                in: EditingContext(text: text, selectedRange: range)
+            )!
+            let snippet = (text as NSString).substring(with: next.range)
+            if snippet.contains("two continues"), snippet.contains("onto the next line"),
+               !snippet.contains("- one"), !snippet.contains("- three") {
+                item = next.range
+                break
+            }
+            range = next.range
+        }
+        XCTAssertNotNil(item)
+        let list = SemanticSelection.expand(
+            in: EditingContext(text: text, selectedRange: item!)
+        )!
+        let all = (text as NSString).substring(with: list.range)
+        XCTAssertTrue(all.hasPrefix("- one"))
+        XCTAssertTrue(all.contains("- three"))
+        XCTAssertFalse(all.contains("intro"))
+    }
+
+    func testSemanticExpandInAListItemDoesNotJumpAcrossItems() {
+        let text = """
+        - Character pairing: type `(` or `[` or `*`
+        - Code fences: type a fence opener then Return. More after.
+        - **Bold** here
+        """
+        let opener = (text as NSString).range(of: "opener").location
+        var range = NSRange(location: opener, length: 0)
+        var sawItem = false
+        for _ in 0..<6 {
+            let next = SemanticSelection.expand(
+                in: EditingContext(text: text, selectedRange: range)
+            )!
+            let snippet = (text as NSString).substring(with: next.range)
+            if snippet.contains("**Bold**") {
+                XCTAssertTrue(sawItem)
+                XCTAssertTrue(snippet.hasPrefix("- Character pairing"))
+                return
+            }
+            if snippet.hasPrefix("- Code fences"), snippet.contains("More after.") {
+                sawItem = true
+            }
+            range = next.range
+        }
+        XCTAssertTrue(sawItem)
+    }
+
+    func testSemanticExpandDelimiterStaysOnTheLine() {
+        let text = """
+        - Wiki links: type `[[` then complete a sample title
+        - Reference links: type `][` after a label to complete an id
+        """
+        let marker = (text as NSString).range(of: "][")
+        var range = NSRange(location: marker.location, length: 0)
+        var sawCode = false
+        var sawLine = false
+        for _ in 0..<6 {
+            guard let next = SemanticSelection.expand(
+                in: EditingContext(text: text, selectedRange: range)
+            ) else { break }
+            let snippet = (text as NSString).substring(with: next.range)
+            XCTAssertFalse(
+                snippet.contains("then complete") && !snippet.hasPrefix("- Wiki"),
+                "delimiter left the line: \(snippet)"
+            )
+            if snippet == "`][`" { sawCode = true }
+            if snippet.hasPrefix("- Reference links"), !snippet.contains("Wiki") {
+                sawLine = true
+            }
+            range = next.range
+        }
+        XCTAssertTrue(sawCode)
+        XCTAssertTrue(sawLine)
+    }
+
     func testSemanticExpandInsideQuotes() {
         let text = "say \"hello world\" now"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 6, length: 0)) // in hello

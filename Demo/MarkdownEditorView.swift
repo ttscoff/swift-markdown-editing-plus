@@ -184,8 +184,71 @@ struct MarkdownEditorView: NSViewRepresentable {
 /// SwiftUI reports this scroll view as the focused accessibility element.
 /// A completion tool asks that element for the caret rectangle. A scroll view
 /// has none, so the query fails and no suggestion appears. The text view does.
+/// SwiftUI also gives the first toolbar popup keyboard focus when the window
+/// opens. The text view takes that focus back so typing starts in the document.
 private final class EditorScrollView: NSScrollView {
+    private var didClaimInitialFocus = false
+    private var keyObserver: NSObjectProtocol?
+
     override var accessibilityFocusedUIElement: Any? {
         documentView ?? super.accessibilityFocusedUIElement
+    }
+
+    deinit {
+        if let keyObserver {
+            NotificationCenter.default.removeObserver(keyObserver)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let keyObserver {
+            NotificationCenter.default.removeObserver(keyObserver)
+            self.keyObserver = nil
+        }
+        guard let window, let editor = documentView as? NSTextView else { return }
+        window.initialFirstResponder = editor
+        keyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            self?.claimInitialFocusSoon()
+        }
+        claimInitialFocusSoon()
+    }
+
+    /// SwiftUI assigns the popup on a later turn than the window becoming key.
+    private func claimInitialFocusSoon() {
+        DispatchQueue.main.async { [weak self] in
+            self?.claimInitialFocus()
+            DispatchQueue.main.async { [weak self] in
+                self?.claimInitialFocus(final: true)
+            }
+        }
+    }
+
+    private func claimInitialFocus(final: Bool = false) {
+        guard !didClaimInitialFocus, let window, window.isKeyWindow,
+              let editor = documentView as? NSTextView else { return }
+        if window.firstResponder === editor {
+            if final { didClaimInitialFocus = true }
+            return
+        }
+        if let responder = window.firstResponder, !Self.isBarControl(responder, in: window) {
+            didClaimInitialFocus = true
+            return
+        }
+        if window.makeFirstResponder(editor), final {
+            didClaimInitialFocus = true
+        }
+    }
+
+    /// The window itself, or a bar control that is not the editor.
+    private static func isBarControl(_ responder: NSResponder, in window: NSWindow) -> Bool {
+        if responder === window { return true }
+        guard let view = responder as? NSView else { return false }
+        if view is NSTextView { return false }
+        return view.enclosingScrollView == nil
     }
 }

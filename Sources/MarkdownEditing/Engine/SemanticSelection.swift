@@ -65,6 +65,9 @@ public enum SemanticSelection {
         case .paragraph:
             return ns.paragraphRange(for: NSRange(location: loc, length: 0))
         case .block:
+            if let item = listItem(at: loc, in: text) {
+                return item
+            }
             return contiguousBlock(at: loc, in: text)
         case .structure:
             return structuralBlock(at: loc, in: text)
@@ -155,11 +158,55 @@ public enum SemanticSelection {
         )
     }
 
-    private static func structuralBlock(at location: Int, in text: String) -> NSRange {
-        let line = LineHelpers.line(in: text, containing: location)
-        if LineHelpers.listMatch(in: line.content) != nil {
-            return listStructure(at: location, in: text)
+    /// The list item under the caret, including indented continuation lines.
+    /// A caret on a continuation line belongs to the marker above it.
+    private static func listItem(at location: Int, in text: String) -> NSRange? {
+        guard let marker = owningListMarker(at: location, in: text) else { return nil }
+        let ns = text as NSString
+        let base = LineHelpers.indentColumn(of: marker.indent, tabWidth: 4)
+        var end = marker
+        var position = NSMaxRange(marker.range)
+        while position < ns.length {
+            let next = LineHelpers.line(in: text, containing: position)
+            if next.range.location <= end.range.location { break }
+            if LineHelpers.isBlankOrWhitespace(next.content) { break }
+            let column = LineHelpers.indentColumn(of: next.indent, tabWidth: 4)
+            if LineHelpers.listMatch(in: next.content) != nil, column <= base { break }
+            if LineHelpers.listMatch(in: next.content) == nil, column <= base { break }
+            end = next
+            position = NSMaxRange(next.range)
         }
+        return NSRange(
+            location: marker.range.location,
+            length: NSMaxRange(end.range) - marker.range.location
+        )
+    }
+
+    private static func owningListMarker(at location: Int, in text: String) -> LineInfo? {
+        var line = LineHelpers.line(in: text, containing: location)
+        if LineHelpers.listMatch(in: line.content) != nil {
+            return line
+        }
+        while line.range.location > 0 {
+            let previous = LineHelpers.line(in: text, containing: line.range.location - 1)
+            if previous.range.location >= line.range.location { return nil }
+            if LineHelpers.isBlankOrWhitespace(previous.content) { return nil }
+            if LineHelpers.listMatch(in: previous.content) != nil {
+                let markerColumn = LineHelpers.indentColumn(of: previous.indent, tabWidth: 4)
+                let lineColumn = LineHelpers.indentColumn(of: line.indent, tabWidth: 4)
+                return lineColumn > markerColumn ? previous : nil
+            }
+            if previous.indent.isEmpty { return nil }
+            line = previous
+        }
+        return nil
+    }
+
+    private static func structuralBlock(at location: Int, in text: String) -> NSRange {
+        if let marker = owningListMarker(at: location, in: text) {
+            return listStructure(at: marker.range.location, in: text)
+        }
+        let line = LineHelpers.line(in: text, containing: location)
         if LineHelpers.blockquotePrefix(of: line.content) != nil
             || LineHelpers.isFenceLine(line.content) != nil
             || LineHelpers.locationIsInsideFence(in: text, location: location) {
@@ -209,11 +256,21 @@ public enum SemanticSelection {
             ("(", ")"), ("[", "]"), ("{", "}"), ("<", ">")
         ]
         let ns = text as NSString
+        // A pair on another line is not a step between a word and the sentence.
+        // Brackets inside inline code are not pairs either: `[[` must not match
+        // the `]` in `][` on the next line.
+        let hidden = inlineCodeInteriors(in: ns)
         var best: NSRange?
         for (open, close) in pairs {
+            let isCodeMarker = open == "`"
             var stack: [Int] = []
             for i in 0..<ns.length {
                 guard let ch = ns.character(atUTF16Offset: i) else { continue }
+                if ch == "\n" || ch == "\r" {
+                    stack.removeAll()
+                    continue
+                }
+                if !isCodeMarker, hidden[i] { continue }
                 if ch == open {
                     if open == close, let start = stack.last {
                         let range = NSRange(location: start, length: i - start + 1)
@@ -237,6 +294,32 @@ public enum SemanticSelection {
             }
         }
         return best
+    }
+
+    /// Interiors of same-line backtick spans. The backticks themselves stay visible
+    /// so the code span can still be selected.
+    private static func inlineCodeInteriors(in ns: NSString) -> [Bool] {
+        var hidden = Array(repeating: false, count: ns.length)
+        var open: Int?
+        for i in 0..<ns.length {
+            guard let ch = ns.character(atUTF16Offset: i) else { continue }
+            if ch == "\n" || ch == "\r" {
+                open = nil
+                continue
+            }
+            guard ch == "`" else { continue }
+            if let start = open {
+                if i > start + 1 {
+                    for j in (start + 1)..<i {
+                        hidden[j] = true
+                    }
+                }
+                open = nil
+            } else {
+                open = i
+            }
+        }
+        return hidden
     }
 
     private static func delimiterCandidate(

@@ -162,6 +162,39 @@ final class NewlineBehaviorTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "\n   world")
     }
 
+    func testReturnOnIndentedWhitespaceClearsItAndStays() {
+        let text = "- item\n  continued\n  "
+        let end = (text as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.range, NSRange(location: end - 2, length: 2))
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: end - 2, length: 0))
+        let applied = (text as NSString).replacingCharacters(in: edit!.range, with: edit!.replacement)
+        XCTAssertEqual(applied, "- item\n  continued\n")
+    }
+
+    func testReturnOnIndentedWhitespaceBeforeMoreTextLeavesOneBlankLine() {
+        let text = "  continued\n  \nnext"
+        let spaces = (text as NSString).range(of: "\n  \n")
+        let caret = spaces.location + 1
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: caret, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        let applied = (text as NSString).replacingCharacters(in: edit!.range, with: edit!.replacement)
+        XCTAssertEqual(applied, "  continued\n\nnext")
+        XCTAssertEqual(edit?.selectedRange.location, caret)
+    }
+
+    func testReturnOnIndentedWhitespaceIsLeftAloneWhenContinuationIsOff() {
+        let text = "  continued\n  "
+        let ctx = EditingContext(
+            text: text,
+            selectedRange: NSRange(location: (text as NSString).length, length: 0)
+        )
+        let off = NewlineBehavior.Options(listContinuation: false)
+        XCTAssertNil(NewlineBehavior.edit(in: ctx, options: off))
+    }
+
     func testReturnOnBlankLineDoesNotInheritIndent() {
         let text = "- item\n"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: text.utf16.count, length: 0))
@@ -240,12 +273,13 @@ final class NewlineBehaviorTests: XCTestCase {
         XCTAssertNil(NewlineBehavior.edit(in: ctx, options: .init()))
     }
 
-    func testReturnOnWhitespaceOnlyLineDoesNotContinueIndent() {
+    func testReturnOnWhitespaceOnlyLineClearsTheIndent() {
         let text = "- item\n  "
         let end = (text as NSString).length
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: end, length: 0))
         let edit = NewlineBehavior.edit(in: ctx, options: .init())
-        // Indent-only line → break out; next line starts at column 0.
-        XCTAssertNil(edit)
+        XCTAssertEqual(edit?.range, NSRange(location: end - 2, length: 2))
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: end - 2, length: 0))
     }
 }
