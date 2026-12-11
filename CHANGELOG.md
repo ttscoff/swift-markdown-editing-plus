@@ -34,6 +34,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.6] - 2026-12-11
+
+### Changed
+
+- **Accept** and **Reject** change every CriticMarkup mark a selection touches, or the mark at the caret when nothing is selected
+- **Control-Command-Left** and **Control-Command-Right** move the current table column, including its alignment marker, and still indent or outdent outside a table
+- **Return** on a table row whose cells are only whitespace stays on that row
+- **Return** on a line that is only an indent clears those spaces and stays there
+- Pasting a **URL** wraps any scheme, so a hook:// link is wrapped the same way as https://
+
+### New
+
+- **CriticMarkup** is colored: additions in green, deletions struck through, highlights and comments in their existing colors, and a substitution splits the old side from the new
+- **Accept All** and **Reject All** change every CriticMarkup mark in the document
+- The demo **Edit** menu has a CriticMarkup submenu for wrapping, accepting, and rejecting
+- Typing **backtick** over a multi-line selection wraps a fenced code block and leaves the caret on the line after the closing fence. A single line, including its trailing newline, still wraps as inline code
+- The demo starter lists **table editing** shortcuts in a table, and table editing stays off until Settings
+
+### Improved
+
+- Removing the boxes keeps each line's own **bullet**
+
+### Fixed
+
+- **Option-Command-T** turns every selected line into a task, and removes the boxes when every line is already a task. A mix becomes tasks, and a line that is already a task stays as it is. A blank line and a line inside a fence stay as they are
+- **Shift-Command-Return** in a table inserts a piped row when the caret is past the closing pipe
+- **Option-Command-Up** selects the whole list item, including indented continuation lines, before the rest of the list
+- **Option-Command-Up** matches paired characters only on the current line, and brackets inside backticks stay inside the code span
+- The demo **text view** takes keyboard focus when the window opens
+
 ## [1.0.5] - 2026-12-10
 
 ### Changed
@@ -235,6 +265,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.6]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.6
 [1.0.5]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.5
 [1.0.4]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.4
 [1.0.3]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.3
