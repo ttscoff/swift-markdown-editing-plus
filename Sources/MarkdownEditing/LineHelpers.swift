@@ -66,7 +66,7 @@ public enum LineHelpers {
     public static func isFenceLine(_ line: String) -> (marker: String, language: String)? {
         let body = stripLeadingWhitespace(line)
         guard let regex = try? NSRegularExpression(
-            pattern: #"^(`{3,}|~{3,})\s*(\w*)\s*$"#
+            pattern: #"^(`{3,}|~{3,})\s*(\S*)\s*$"#
         ) else { return nil }
         let range = NSRange(location: 0, length: (body as NSString).length)
         guard let match = regex.firstMatch(in: body, range: range),

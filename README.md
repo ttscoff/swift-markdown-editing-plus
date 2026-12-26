@@ -302,7 +302,7 @@ That sample is the typing path. `MarkdownTextView` also handles clicks, completi
 
 - A checkbox click calls `markdown.handleMouseDown(at:)` with the UTF-16 index under the pointer. Command-click and Option-drag carets are implemented on `MarkdownTextView`.
 - The custom caret is drawn by `MarkdownTextView`. `setCaretStyle` on another text view leaves the system bar.
-- Reference, footnote, and wiki completion need `rangeForUserCompletion`, `completions(forPartialWordRange:indexOfSelectedItem:)`, and `insertCompletion(_:forPartialWordRange:movement:isFinal:)`. Ask the controller for `rangeForUserCompletion()`, `completions(forPartialWordRange:)`, and `finalizeCompletionWord` before calling `super`.
+- Reference, footnote, wiki, and fence-language completion need `rangeForUserCompletion`, `completions(forPartialWordRange:indexOfSelectedItem:)`, and `insertCompletion(_:forPartialWordRange:movement:isFinal:)`. Ask the controller for `rangeForUserCompletion()`, `completions(forPartialWordRange:)`, and `finalizeCompletionWord` before calling `super`.
 - An image or other file drop needs `draggingEntered`, `draggingUpdated`, `prepareForDragOperation`, and `performDragOperation`. The drop builds its Markdown and calls `markdown.insertMarkdown(_:at:)`. `documentURL` and `fileDropMarkdown` are on the controller.
 - A URL on the pasteboard goes to `handlePaste(clipboard:isURL:)` before the plain string. The paste override above already tries HTML first, so `smartHTMLPaste` can run.
 
@@ -322,7 +322,7 @@ config.bind(.characterPairing, key: "UseAutoPairing", default: true)
 config.set(.wikiCompletion, enabled: true)
 ```
 
-### Reference, footnote, and wiki completion
+### Reference, footnote, wiki, and fence-language completion
 
 With `.referenceCompletion` enabled, typing `][` (or a definition line `[id`) opens AppKit’s completion list of ids from the document. Choosing an item inserts the id and a closing `]` when needed. Backspace deletes that text and leaves it deleted: a sole remaining match is not written back. `.wikiCompletion` does the same for `[[` titles via `markdownEditingWikiTitles(prefix:)`.
 
@@ -339,6 +339,8 @@ Syntax highlighting colors that `[inline text]` as a link only when the definiti
 Completion does not open when you type the first `[` in a paragraph. On a definition line, `[` offers labels that appear as `[inline text]` and do not yet have a `[inline text]:` definition. The brackets you are still typing are not one of those labels, so the next character stays inside them. `[text][id]` and `[text][]` are still offered the same way.
 
 `.footnoteCompletion` (default on) does the same for footnotes. Typing `[^` in a paragraph offers ids that already have a `[^id]:` definition. A `[^` at the start of a line, with up to three leading spaces, offers ids that are referenced and still have no definition. Characters you type stay inside the id. Choosing a suggestion inserts that id, a closing `]` when it is missing, and `: ` so the note can be typed. Backspace leaves a deleted match deleted.
+
+`.fenceLanguageCompletion` (default on) offers GitHub Linguist language names and aliases after an opening fence. The list stays closed on a bare opener. Typing `` ```j `` offers identifiers that start with `j`, such as `javascript` and `json`. Matching is prefix and case-insensitive. Choosing an item inserts that identifier and leaves the caret after it. A name that is not in the list stays as typed. Turn the flag off and typing after a fence is unchanged. Hosts turn it off with the same `set` / `bind` APIs as the other flags. Demo Settings lists it under nvALT extras.
 
 ### Style (bullet, emphasis markers)
 
@@ -390,13 +392,13 @@ func markdownEditingWikiTitles(prefix: String) -> [String] {
 
 | Area | Flags |
 |------|--------|
-| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `codeFencePairing`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `blockquotePaste`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing`, `wikiLinkPairing` |
+| Typing | `multipleCursors`, `characterPairing`, `htmlTagClosing`, `bracePairing`, `highlightWrap`, `strikethroughWrap`, `mathWrap`, `codeFencePairing`, `fenceWrapCaretOnOpener`, `listContinuation`, `emptyItemCleanup`, `numberedListRenumber`, `blockquoteContinuation`, `blockquotePaste`, `indentOutdent`, `softTabs`, `tabIndentsListItems`, `headerContinuation`, `tableRowContinuation`, `tableEditing`, `wikiLinkPairing` |
 | Shortcuts / paste | `smartURLPaste`, `smartListPaste`, `smartHTMLPaste`, `imageDrop`, `boldItalic`, `listMarkerCycle`, `headingLevel`, `blockquoteLevel`, `markdownLink`, `htmlComment`, `magicReferenceLink`, `magicFootnote`, `moveBlock`, `sentenceNavigation`, `semanticSelection` |
-| nvALT extras | `taskLists`, `markTaskDone`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion` |
+| nvALT extras | `taskLists`, `markTaskDone`, `checkboxClick`, `tabMagicLink`, `referenceCompletion`, `footnoteCompletion`, `wikiCompletion`, `fenceLanguageCompletion` |
 | Commands | `criticMarkup`, `cleanupLists`, `cleanupParagraphs`, `cleanupTables`, `cleanupSmartTypography` |
 | Presentation | `syntaxHighlighting`, `tableMonospace`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, `codeSpellingExclusion` |
 
-These stay **off** until you enable them: `bracePairing`, `highlightWrap`, `strikethroughWrap`, `softTabs`, `wikiCompletion`, `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, and `tableEditing`. Every other flag in the table starts on, including `tableMonospace`. `wikiCompletion` also needs titles from the delegate. `showInvisibles` marks spaces, tabs, and line breaks. `highlightGremlins` marks deceptive invisibles (NBSP, ZWSP, BOM, bidi controls), and leaves everyday characters such as `—` and `⌘` alone. `lineNumbers` installs a ruler on the enclosing scroll view.
+These stay **off** until you enable them: `bracePairing`, `highlightWrap`, `strikethroughWrap`, `mathWrap`, `softTabs`, `wikiCompletion`, `syntaxHighlighting`, `showInvisibles`, `highlightGremlins`, `lineNumbers`, and `tableEditing`. Every other flag in the table starts on, including `tableMonospace`. `wikiCompletion` also needs titles from the delegate. `showInvisibles` marks spaces, tabs, and line breaks. `highlightGremlins` marks deceptive invisibles (NBSP, ZWSP, BOM, bidi controls), and leaves everyday characters such as `—` and `⌘` alone. `lineNumbers` installs a ruler on the enclosing scroll view.
 
 ### Menu actions
 
@@ -429,7 +431,9 @@ textView.markdownController.fileDropMarkdown = { urls in
 
 ### Typing notes
 
-- **`codeFencePairing`** (default on) — Return at the end of an opening fence inserts the closing fence and leaves the caret on the blank line between them. Typing `` ` `` while the selection covers more than one line wraps that selection in a fenced block, one fence per line, and leaves the caret on the line after the closing fence. A selection on a single line, including its trailing newline, still wraps as inline code. Turn the flag off and a multi-line backtick is that same inline wrap when character pairing is on, or a plain backtick when it is off.
+- **`codeFencePairing`** (default on) — Return at the end of an opening fence inserts the closing fence and leaves the caret on the blank line between them. If that opener already has a matching closer, Return leaves the text alone and moves the caret to the line after the closer, or to the end of the closer when it is the last line. Typing `` ` `` while the selection covers more than one line, or one whole line, wraps that selection in a fenced block, one fence per line. A whole line means the selection starts at the beginning of the line and reaches the end, and whitespace left after the selection still counts. A selection that covers only part of a line, including its trailing newline, still wraps as inline code. Turn the flag off and a block backtick is that same inline wrap when character pairing is on, or a plain backtick when it is off.
+- **`fenceWrapCaretOnOpener`** (default on) — after that backtick wrap, the caret sits at the end of the opening fence so a language can be typed. Fence-language completion can start on the first language character. Turn the flag off and the caret lands on the line after the closing fence. The demo lists the flag under Typing.
+- **`mathWrap`** (default off) — typing `$` over a selection wraps it in `$…$`. A selection that covers more than one line, or one whole line, is wrapped in a `$$` block instead, with each `$$` on its own line, and the caret lands on the line after the closing `$$`. The same whole-line rule as code fences applies. Off, `$` is left as typed. The demo turns this on.
 - **`htmlTagClosing`** (default on) — typing `/` immediately after `<` closes the nearest HTML tag that is still open.
 - **`indentOutdent`** — enables Tab / Shift-Tab and ⌘] / ⌘[ (insert unit, indent, outdent). Off → AppKit’s default tab behavior, and the bracket shortcuts do nothing.
 - **`softTabs`** — when indent mode is tabs or detect-from-document, Tab inserts spaces (`style.tabWidth`) instead of a literal tab.

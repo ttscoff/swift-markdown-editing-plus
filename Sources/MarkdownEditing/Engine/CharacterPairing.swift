@@ -9,6 +9,10 @@ public enum CharacterPairing {
         public var enableWikiLinkPairing: Bool
         /// A backtick over a selection that covers more than one line wraps a fenced block.
         public var enableCodeFenceWrap: Bool
+        /// Typing `$` over a selection wraps inline math, or a `$$` block for a multi-line or whole-line selection.
+        public var enableMathWrap: Bool
+        /// After a backtick block wrap, leave the caret at the end of the opening fence.
+        public var enableFenceWrapCaretOnOpener: Bool
 
         public init(
             enableStandardPairs: Bool = true,
@@ -16,7 +20,9 @@ public enum CharacterPairing {
             enableHighlightWrap: Bool = false,
             enableStrikethroughWrap: Bool = false,
             enableWikiLinkPairing: Bool = false,
-            enableCodeFenceWrap: Bool = true
+            enableCodeFenceWrap: Bool = true,
+            enableMathWrap: Bool = false,
+            enableFenceWrapCaretOnOpener: Bool = true
         ) {
             self.enableStandardPairs = enableStandardPairs
             self.enableBracePairing = enableBracePairing
@@ -24,6 +30,8 @@ public enum CharacterPairing {
             self.enableStrikethroughWrap = enableStrikethroughWrap
             self.enableWikiLinkPairing = enableWikiLinkPairing
             self.enableCodeFenceWrap = enableCodeFenceWrap
+            self.enableMathWrap = enableMathWrap
+            self.enableFenceWrapCaretOnOpener = enableFenceWrapCaretOnOpener
         }
     }
 
@@ -71,8 +79,19 @@ public enum CharacterPairing {
         }
 
         if char == "`", options.enableCodeFenceWrap, context.hasSelection,
-           selectionCoversMultipleLines(context) {
-            return fencedCodeBlock(in: context)
+           selectionWantsBlockWrap(context) {
+            return blockWrap(
+                marker: "```",
+                in: context,
+                caretOnOpener: options.enableFenceWrapCaretOnOpener
+            )
+        }
+
+        if options.enableMathWrap, char == "$", context.hasSelection {
+            if selectionWantsBlockWrap(context) {
+                return blockWrap(marker: "$$", in: context)
+            }
+            return wrapSelection("$", "$", in: context)
         }
 
         guard let closer = closer(for: char, options: options) else { return nil }
@@ -164,6 +183,13 @@ public enum CharacterPairing {
         return TextEdit.insert("[]]", at: loc, cursorOffset: 1)
     }
 
+    /// A block wrap is for a selection that spans lines, or that covers one whole line.
+    /// Trailing whitespace after the selection still counts as the whole line.
+    /// A trailing newline on a partial line does not.
+    private static func selectionWantsBlockWrap(_ context: EditingContext) -> Bool {
+        selectionCoversMultipleLines(context) || selectionCoversWholeLine(context)
+    }
+
     /// The last selected character sits on a different line than the selection start.
     /// A trailing newline on a single line does not count.
     private static func selectionCoversMultipleLines(_ context: EditingContext) -> Bool {
@@ -174,13 +200,28 @@ public enum CharacterPairing {
         return start.range.location != end.range.location
     }
 
-    /// Surrounds the selection with ``` fences, each on its own line, and leaves
-    /// the caret on the line after the closing fence.
-    private static func fencedCodeBlock(in context: EditingContext) -> TextEdit {
+    /// The selection starts at the beginning of its line and reaches the end,
+    /// ignoring whitespace that remains after the selection.
+    private static func selectionCoversWholeLine(_ context: EditingContext) -> Bool {
+        let range = context.selectedRange
+        guard range.length > 0 else { return false }
+        let line = LineHelpers.line(in: context.text, containing: range.location)
+        guard range.location == line.range.location else { return false }
+        let contentEnd = NSMaxRange(line.contentRange)
+        let selectionEnd = NSMaxRange(range)
+        if selectionEnd >= contentEnd { return true }
+        let ns = context.text as NSString
+        let tail = ns.substring(with: NSRange(location: selectionEnd, length: contentEnd - selectionEnd))
+        return tail.allSatisfy { $0 == " " || $0 == "\t" }
+    }
+
+    /// Surrounds the selection with `marker` lines.
+    /// `caretOnOpener` leaves the caret at the end of the opening marker; otherwise the caret sits on the line after the closing marker.
+    private static func blockWrap(marker: String, in context: EditingContext, caretOnOpener: Bool = false) -> TextEdit {
         let ns = context.text as NSString
         let range = context.selectedRange
         let selected = context.selectedString
-        var prefix = "```\n"
+        var prefix = marker + "\n"
         if range.location > 0,
            let previous = ns.character(atUTF16Offset: range.location - 1),
            !previous.isNewline {
@@ -190,8 +231,13 @@ public enum CharacterPairing {
         let end = NSMaxRange(range)
         let followingBreak = newlineLength(at: end, in: ns)
         let afterClosing = followingBreak == 0 ? "\n" : ""
-        let replacement = prefix + selected + beforeClosing + "```" + afterClosing
-        let caret = range.location + (replacement as NSString).length + followingBreak
+        let replacement = prefix + selected + beforeClosing + marker + afterClosing
+        let caret: Int
+        if caretOnOpener {
+            caret = range.location + (prefix as NSString).length - 1
+        } else {
+            caret = range.location + (replacement as NSString).length + followingBreak
+        }
         return TextEdit(
             range: range,
             replacement: replacement,

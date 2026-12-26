@@ -36,6 +36,9 @@ public enum NewlineBehavior {
             // Pair only at end of an opening fence line — never yank the caret to EOL.
             let afterContent = line.range.location + (line.content as NSString).length
             guard loc >= afterContent else { return nil }
+            if let closer = matchingCloser(after: line, opener: fence, in: context.text) {
+                return TextEdit.moveCursor(to: NSMaxRange(closer.range))
+            }
             let indent = line.indent
             let insertion = "\n\(indent)\n\(indent)\(fence.marker)"
             return TextEdit(
@@ -262,6 +265,30 @@ public enum NewlineBehavior {
         let para = ns.paragraphRange(for: context.selectedRange)
         let insertAt = para.location > 0 ? para.location - 1 : 0
         return TextEdit.insert("\n", at: insertAt)
+    }
+
+    /// The first later fence that can close `opener`: same marker character, at least as long, and no language.
+    private static func matchingCloser(
+        after openerLine: LineInfo,
+        opener: (marker: String, language: String),
+        in text: String
+    ) -> LineInfo? {
+        let markerCharacter = opener.marker.first
+        var pos = NSMaxRange(openerLine.range)
+        let ns = text as NSString
+        while pos < ns.length {
+            let info = LineHelpers.line(in: text, containing: pos)
+            if let fence = LineHelpers.isFenceLine(info.content),
+               fence.marker.first == markerCharacter,
+               fence.marker.count >= opener.marker.count,
+               fence.language.isEmpty {
+                return info
+            }
+            let next = NSMaxRange(info.range)
+            if next <= pos { break }
+            pos = next
+        }
+        return nil
     }
 
     private static func isOpeningFence(in text: String, at location: Int) -> Bool {

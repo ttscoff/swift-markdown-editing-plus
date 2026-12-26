@@ -680,6 +680,12 @@ open class MarkdownTextView: NSTextView {
         if range.location != NSNotFound {
             return range
         }
+        // Flag off: a fence language token is not a completion range. Falling
+        // through to super would offer AppKit's word list for the typed prefix.
+        if !markdownConfiguration.isEnabled(.fenceLanguageCompletion),
+           FenceLanguageCompletion.context(in: string, at: selectedRange().location).isActive {
+            return NSRange(location: NSNotFound, length: 0)
+        }
         return super.rangeForUserCompletion
     }
 

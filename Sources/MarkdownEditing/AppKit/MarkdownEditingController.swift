@@ -262,14 +262,17 @@ public final class MarkdownEditingController: NSObject {
             enableHighlightWrap: enabled(.highlightWrap),
             enableStrikethroughWrap: enabled(.strikethroughWrap),
             enableWikiLinkPairing: enabled(.wikiLinkPairing),
-            enableCodeFenceWrap: enabled(.codeFencePairing)
+            enableCodeFenceWrap: enabled(.codeFencePairing),
+            enableMathWrap: enabled(.mathWrap),
+            enableFenceWrapCaretOnOpener: enabled(.fenceWrapCaretOnOpener)
         )
         guard options.enableStandardPairs
             || options.enableBracePairing
             || options.enableHighlightWrap
             || options.enableStrikethroughWrap
             || options.enableWikiLinkPairing
-            || options.enableCodeFenceWrap else {
+            || options.enableCodeFenceWrap
+            || options.enableMathWrap else {
             return false
         }
         return apply(CharacterPairing.edit(inserting: string, in: context, options: options))
@@ -674,6 +677,15 @@ public final class MarkdownEditingController: NSObject {
         guard selection.length == 0 else {
             return NSRange(location: NSNotFound, length: 0)
         }
+        if enabled(.fenceLanguageCompletion) {
+            let fence = FenceLanguageCompletion.context(
+                in: textView.string,
+                at: selection.location
+            )
+            if fence.isActive {
+                return fence.range
+            }
+        }
         let context = ReferenceLinkCompletion.context(
             in: textView.string,
             at: selection.location
@@ -693,6 +705,19 @@ public final class MarkdownEditingController: NSObject {
             return nil
         }
         let query = ns.substring(with: charRange)
+        if enabled(.fenceLanguageCompletion) {
+            let fence = FenceLanguageCompletion.context(in: text, at: NSMaxRange(charRange))
+            if fence.isActive, fence.range == charRange {
+                return FenceLanguageCompletion.candidates(query: query)
+            }
+            let atSelection = FenceLanguageCompletion.context(
+                in: text,
+                at: textView.selectedRange().location
+            )
+            if atSelection.isActive {
+                return FenceLanguageCompletion.candidates(query: query)
+            }
+        }
         let caret = NSMaxRange(charRange)
         let context = ReferenceLinkCompletion.context(in: text, at: caret)
         guard context.kind != .none, context.range == charRange else {
@@ -711,9 +736,14 @@ public final class MarkdownEditingController: NSObject {
     /// Whether the caret is in a completion context that should show a popup.
     public func shouldOfferLinkCompletion() -> Bool {
         guard let textView else { return false }
+        let location = textView.selectedRange().location
+        if enabled(.fenceLanguageCompletion),
+           FenceLanguageCompletion.context(in: textView.string, at: location).isActive {
+            return true
+        }
         let context = ReferenceLinkCompletion.context(
             in: textView.string,
-            at: textView.selectedRange().location
+            at: location
         )
         return completionIsEnabled(context.kind)
     }
@@ -745,6 +775,12 @@ public final class MarkdownEditingController: NSObject {
         let ns = text as NSString
         guard charRange.location != NSNotFound, NSMaxRange(charRange) <= ns.length else {
             return nil
+        }
+        if enabled(.fenceLanguageCompletion) {
+            let fence = FenceLanguageCompletion.context(in: text, at: NSMaxRange(charRange))
+            if fence.isActive, NSEqualRanges(fence.range, charRange) {
+                return word
+            }
         }
         let context = ReferenceLinkCompletion.context(in: text, at: NSMaxRange(charRange))
         guard context.kind != .none, NSEqualRanges(context.range, charRange) else {

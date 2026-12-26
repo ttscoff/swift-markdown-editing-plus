@@ -371,8 +371,8 @@ extension MarkdownEditingFeature {
     static let demoSections: [(title: String, features: [MarkdownEditingFeature])] = [
         ("Typing", [
             .multipleCursors,
-            .characterPairing, .htmlTagClosing, .bracePairing, .highlightWrap, .strikethroughWrap,
-            .codeFencePairing, .listContinuation, .emptyItemCleanup, .numberedListRenumber,
+            .characterPairing, .htmlTagClosing, .bracePairing, .highlightWrap, .strikethroughWrap, .mathWrap,
+            .codeFencePairing, .fenceWrapCaretOnOpener, .listContinuation, .emptyItemCleanup, .numberedListRenumber,
             .blockquoteContinuation, .blockquotePaste, .indentOutdent, .softTabs, .tabIndentsListItems,
             .headerContinuation, .tableRowContinuation, .tableEditing
         ]),
@@ -384,7 +384,7 @@ extension MarkdownEditingFeature {
         ]),
         ("nvALT extras", [
             .taskLists, .markTaskDone, .checkboxClick, .tabMagicLink, .referenceCompletion, .footnoteCompletion,
-            .wikiCompletion, .wikiLinkPairing
+            .wikiCompletion, .fenceLanguageCompletion, .wikiLinkPairing
         ]),
         ("Commands", [
             .criticMarkup, .cleanupLists, .cleanupParagraphs, .cleanupTables,

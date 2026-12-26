@@ -35,7 +35,7 @@ final class DemoDocument: ObservableObject {
 
         - Character pairing: type `(` or `[` or `*`
         - Lists: type `- item` then Return
-        - Code fences: type a fence opener then Return. Select several lines and type ` to wrap them in a fence
+        - Code fences: type a fence opener then Return. Select several lines, or one whole line, and type ` to wrap them in a fence. The caret lands on the opening fence so a language can be typed; Return then jumps past the closer. Select text and type $ for inline math, or a whole line for a $$ block
         - ⌘↩ is Return at the end of the line (a list continues with that line’s marker);
           ⇧⌘↩ inserts a blank line above the current paragraph.
           Inside the table below, those chords insert a row once table editing is on.

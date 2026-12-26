@@ -150,28 +150,87 @@ final class CharacterPairingTests: XCTestCase {
         )
     }
 
-    func testBacktickOnMultipleLinesWrapsAFenceAndLeavesTheCaretAfterIt() {
+    func testBacktickOnMultipleLinesWrapsAFenceAndLeavesTheCaretAfterTheOpener() {
         let text = "alpha\nbeta\ngamma"
         let selection = NSRange(location: 0, length: (text as NSString).range(of: "alpha\nbeta").length)
         let ctx = EditingContext(text: text, selectedRange: selection)
         let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
         XCTAssertEqual(edit?.replacement, "```\nalpha\nbeta\n```")
-        XCTAssertEqual(edit?.selectedRange, NSRange(location: (edit?.replacement as NSString?)!.length + 1, length: 0))
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 3, length: 0))
         let applied = (text as NSString).replacingCharacters(in: selection, with: edit?.replacement ?? "")
         XCTAssertEqual(applied, "```\nalpha\nbeta\n```\ngamma")
     }
 
-    func testBacktickOnOneLineStaysInlineCode() {
+    func testBacktickWrapLeavesTheCaretAfterTheCloserWhenTheFlagIsOff() {
+        let text = "alpha\nbeta\ngamma"
+        let selection = NSRange(location: 0, length: (text as NSString).range(of: "alpha\nbeta").length)
+        let off = CharacterPairing.Options(enableFenceWrapCaretOnOpener: false)
+        let edit = CharacterPairing.edit(
+            inserting: "`",
+            in: EditingContext(text: text, selectedRange: selection),
+            options: off
+        )
+        XCTAssertEqual(edit?.replacement, "```\nalpha\nbeta\n```")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: (edit?.replacement as NSString?)!.length + 1, length: 0))
+    }
+
+    func testBacktickOnPartOfALineStaysInlineCode() {
+        let ctx = EditingContext(text: "alpha\nbeta", selectedRange: NSRange(location: 1, length: 4))
+        let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "`lpha`")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 2, length: 4))
+    }
+
+    func testBacktickOnAWholeLineWrapsAFence() {
         let ctx = EditingContext(text: "alpha\nbeta", selectedRange: NSRange(location: 0, length: 5))
         let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
-        XCTAssertEqual(edit?.replacement, "`alpha`")
-        XCTAssertEqual(edit?.selectedRange, NSRange(location: 1, length: 5))
+        XCTAssertEqual(edit?.replacement, "```\nalpha\n```")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 3, length: 0))
 
         let withNewline = EditingContext(text: "alpha\nbeta", selectedRange: NSRange(location: 0, length: 6))
         XCTAssertEqual(
             CharacterPairing.edit(inserting: "`", in: withNewline, options: options)?.replacement,
-            "`alpha\n`"
+            "```\nalpha\n```\n"
         )
+    }
+
+    func testBacktickOnAWholeLineAllowsTrailingWhitespace() {
+        let ctx = EditingContext(text: "alpha  \nbeta", selectedRange: NSRange(location: 0, length: 5))
+        let edit = CharacterPairing.edit(inserting: "`", in: ctx, options: options)
+        XCTAssertEqual(edit?.replacement, "```\nalpha\n```\n")
+    }
+
+    func testDollarWrapsAPartialSelectionInline() {
+        let math = CharacterPairing.Options(enableMathWrap: true)
+        let ctx = EditingContext(text: "x + y", selectedRange: NSRange(location: 0, length: 1))
+        let edit = CharacterPairing.edit(inserting: "$", in: ctx, options: math)
+        XCTAssertEqual(edit?.replacement, "$x$")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 1, length: 1))
+    }
+
+    func testDollarOnMultipleLinesWrapsAMathBlock() {
+        let math = CharacterPairing.Options(enableMathWrap: true)
+        let text = "alpha\nbeta\ngamma"
+        let selection = NSRange(location: 0, length: (text as NSString).range(of: "alpha\nbeta").length)
+        let edit = CharacterPairing.edit(
+            inserting: "$",
+            in: EditingContext(text: text, selectedRange: selection),
+            options: math
+        )
+        XCTAssertEqual(edit?.replacement, "$$\nalpha\nbeta\n$$")
+        XCTAssertEqual(edit?.selectedRange.location, selection.location + ((edit?.replacement ?? "") as NSString).length + 1)
+    }
+
+    func testDollarOnAWholeLineWrapsAMathBlock() {
+        let math = CharacterPairing.Options(enableMathWrap: true)
+        let ctx = EditingContext(text: "x + y\nnext", selectedRange: NSRange(location: 0, length: 5))
+        let edit = CharacterPairing.edit(inserting: "$", in: ctx, options: math)
+        XCTAssertEqual(edit?.replacement, "$$\nx + y\n$$")
+    }
+
+    func testDollarWrapIsOffByDefault() {
+        let ctx = EditingContext(text: "x + y", selectedRange: NSRange(location: 0, length: 1))
+        XCTAssertNil(CharacterPairing.edit(inserting: "$", in: ctx, options: options))
     }
 
     func testBacktickFenceStartsOnItsOwnLine() {
@@ -182,7 +241,7 @@ final class CharacterPairingTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "\n```\nalpha\nbeta\n```\n")
         XCTAssertEqual(
             edit?.selectedRange,
-            NSRange(location: selection.location + (edit?.replacement as NSString?)!.length, length: 0)
+            NSRange(location: selection.location + 4, length: 0)
         )
     }
 
@@ -193,6 +252,20 @@ final class CharacterPairingTests: XCTestCase {
         textView.setSelectedRange(NSRange(location: 0, length: 10))
         let controller = MarkdownEditingController()
         controller.attach(to: textView)
+
+        XCTAssertTrue(controller.handleInsert("`"))
+        XCTAssertEqual(textView.string, "```\nalpha\nbeta\n```\ngamma")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 3, length: 0))
+    }
+
+    @MainActor
+    func testHandleInsertLeavesFenceWrapCaretAfterTheCloserWhenTheFlagIsOff() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "alpha\nbeta\ngamma"
+        textView.setSelectedRange(NSRange(location: 0, length: 10))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.fenceWrapCaretOnOpener, enabled: false)
 
         XCTAssertTrue(controller.handleInsert("`"))
         XCTAssertEqual(textView.string, "```\nalpha\nbeta\n```\ngamma")
@@ -210,6 +283,32 @@ final class CharacterPairingTests: XCTestCase {
 
         XCTAssertTrue(controller.handleInsert("`"))
         XCTAssertEqual(textView.string, "`alpha\nbeta`")
+    }
+
+    @MainActor
+    func testHandleInsertLeavesDollarAloneWhenMathWrapIsOff() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "x + y"
+        textView.setSelectedRange(NSRange(location: 0, length: 1))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.mathWrap, enabled: false)
+
+        XCTAssertFalse(controller.handleInsert("$"))
+        XCTAssertEqual(textView.string, "x + y")
+    }
+
+    @MainActor
+    func testHandleInsertWrapsMathWhenTheFlagIsOn() {
+        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 120))
+        textView.string = "x + y\nnext"
+        textView.setSelectedRange(NSRange(location: 0, length: 5))
+        let controller = MarkdownEditingController()
+        controller.attach(to: textView)
+        controller.configuration.set(.mathWrap, enabled: true)
+
+        XCTAssertTrue(controller.handleInsert("$"))
+        XCTAssertEqual(textView.string, "$$\nx + y\n$$\nnext")
     }
 
     func testBacktickFenceIsInlineWhenTheFlagIsOff() {

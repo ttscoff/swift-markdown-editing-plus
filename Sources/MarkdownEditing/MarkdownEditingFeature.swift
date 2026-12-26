@@ -8,7 +8,11 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case bracePairing
     case highlightWrap
     case strikethroughWrap
+    /// Typing `$` wraps a selection as inline math, or as a `$$` block when the selection covers more than one line or a whole line.
+    case mathWrap
     case codeFencePairing
+    /// After a backtick wrap, the caret sits at the end of the opening fence so a language can be typed.
+    case fenceWrapCaretOnOpener
     case listContinuation
     case emptyItemCleanup
     case numberedListRenumber
@@ -53,6 +57,8 @@ public enum MarkdownEditingFeature: String, CaseIterable, Sendable, Hashable {
     case referenceCompletion
     case footnoteCompletion
     case wikiCompletion
+    /// Typing a language after an opening fence offers GitHub Linguist names and aliases.
+    case fenceLanguageCompletion
     /// Typing `[[` inserts the closing pair and leaves the caret between them.
     case wikiLinkPairing
 
@@ -81,6 +87,7 @@ extension MarkdownEditingFeature {
         case .characterPairing,
              .htmlTagClosing,
              .codeFencePairing,
+             .fenceWrapCaretOnOpener,
              .listContinuation,
              .emptyItemCleanup,
              .numberedListRenumber,
@@ -109,6 +116,7 @@ extension MarkdownEditingFeature {
              .tabMagicLink,
              .referenceCompletion,
              .footnoteCompletion,
+             .fenceLanguageCompletion,
              .wikiLinkPairing,
              .criticMarkup,
              .cleanupLists,
@@ -124,6 +132,7 @@ extension MarkdownEditingFeature {
         case .bracePairing,
              .highlightWrap,
              .strikethroughWrap,
+             .mathWrap,
              .softTabs,
              .wikiCompletion,
              .syntaxHighlighting,

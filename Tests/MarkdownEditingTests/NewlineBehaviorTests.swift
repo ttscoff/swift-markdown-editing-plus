@@ -10,6 +10,39 @@ final class NewlineBehaviorTests: XCTestCase {
         XCTAssertEqual(edit?.selectedRange.location, text.utf16.count + 1)
     }
 
+    func testReturnOnAClosedBareOpenerMovesPastTheCloser() {
+        let text = "```\nalpha\n```\nnext"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 3, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: 14, length: 0))
+    }
+
+    func testReturnOnAClosedLanguageOpenerMovesPastTheCloser() {
+        let text = "```swift\nalpha\n```\nnext"
+        let caret = ("```swift" as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: caret, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: (text as NSString).range(of: "next").location, length: 0))
+    }
+
+    func testReturnOnAClosedOpenerAtTheEndOfTheDocumentSitsAfterTheCloser() {
+        let text = "```\nalpha\n```"
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 3, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init())
+        XCTAssertEqual(edit?.replacement, "")
+        XCTAssertEqual(edit?.selectedRange, NSRange(location: (text as NSString).length, length: 0))
+    }
+
+    func testReturnOnAFenceIsLeftAloneWhenPairingIsOff() {
+        let text = "```swift\nalpha\n```\n"
+        let caret = ("```swift" as NSString).length
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: caret, length: 0))
+        let edit = NewlineBehavior.edit(in: ctx, options: .init(codeFencePairing: false))
+        XCTAssertNil(edit)
+    }
+
     func testListContinuation() {
         let text = "- item"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: text.utf16.count, length: 0))
