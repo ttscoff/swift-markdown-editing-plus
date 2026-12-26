@@ -34,6 +34,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.9] - 2026-12-26
+
+### Changed
+
+- Selecting a **whole line** and typing a backtick wraps a fenced code block, and trailing spaces after the selection still count
+
+### New
+
+- Typing **$** over a selection wraps inline math, and a whole line or several lines wrap a $$ block
+- **mathWrap** starts off and can be turned on to wrap selections with $
+- Typing a language after an opening **fence** offers GitHub Linguist names and aliases
+- Choosing a **fence language** inserts that identifier and leaves the caret after it
+
+### Improved
+
+- Fence lines recognize languages such as **c++** and **c#**
+
 ## [1.0.8] - 2026-12-11
 
 ### Changed
@@ -277,6 +294,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.9]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.9
 [1.0.8]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.8
 [1.0.7]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.7
 [1.0.6]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.6
