@@ -174,6 +174,27 @@ final class ListAndPasteTests: XCTestCase {
         XCTAssertEqual(edit?.replacement, "https://example.com")
     }
 
+    func testURLPasteAfterLinkOpenerWithoutCloserIsBare() {
+        let text = "[label]("
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 8, length: 0))
+        let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
+        XCTAssertEqual(edit?.replacement, "https://example.com")
+    }
+
+    func testURLPasteAfterImageLinkOpenerWithoutCloserIsBare() {
+        let text = "![alt]("
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 7, length: 0))
+        let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
+        XCTAssertEqual(edit?.replacement, "https://example.com")
+    }
+
+    func testURLPasteAfterALoneOpeningParenthesisStillWraps() {
+        let text = "("
+        let ctx = EditingContext(text: text, selectedRange: NSRange(location: 1, length: 0))
+        let edit = PasteBehavior.urlPaste(url: "https://example.com", in: ctx)
+        XCTAssertEqual(edit?.replacement, "<https://example.com>")
+    }
+
     func testURLPasteInsideParenthesesAroundEmojiIsBare() {
         let text = "(🌴)"
         let ctx = EditingContext(text: text, selectedRange: NSRange(location: 1, length: 0))

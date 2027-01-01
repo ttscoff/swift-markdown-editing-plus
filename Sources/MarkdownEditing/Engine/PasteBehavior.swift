@@ -16,7 +16,7 @@ public enum PasteBehavior {
                 )
             )
         }
-        // Already in a URL slot (`]: …` or inside `(…)`) — paste the bare URL.
+        // Already in a URL slot (`]: …`, `](`, or inside `(…)`) — paste the bare URL.
         let replacement = prefersBareURL(in: context)
             ? trimmed
             : "<\(trimmed)>"
@@ -24,7 +24,18 @@ public enum PasteBehavior {
     }
 
     private static func prefersBareURL(in context: EditingContext) -> Bool {
-        isAfterDefinitionMarker(in: context) || isInsideParentheses(in: context)
+        isAfterDefinitionMarker(in: context)
+            || isAfterLinkDestinationOpener(in: context)
+            || isInsideParentheses(in: context)
+    }
+
+    /// True when the two characters before the caret are `](`, so the paste is a link or image destination.
+    private static func isAfterLinkDestinationOpener(in context: EditingContext) -> Bool {
+        let loc = context.selectedRange.location
+        let ns = context.text as NSString
+        guard loc >= 2, loc <= ns.length else { return false }
+        return ns.character(atUTF16Offset: loc - 2) == "]"
+            && ns.character(atUTF16Offset: loc - 1) == "("
     }
 
     /// True when the caret follows `]:` on the current line (optional spaces after).
