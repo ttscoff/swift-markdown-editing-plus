@@ -34,6 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Table cleanup** keeps alignment colons such as `:---` and `:---:`
 - **Shift-Command-L** cycles every line in the selection in one step, and leaves indented paragraphs under a list alone
 
+## [1.0.10] - 2027-01-01
+
+### Fixed
+
+- Pasting a **URL** after `](` inserts the bare URL instead of wrapping it in angle brackets, even before the closing parenthesis
+
 ## [1.0.9] - 2026-12-26
 
 ### Changed
@@ -294,6 +300,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [Unreleased]: https://github.com/ttscoff/swift-markdown-editing-plus/commits/main
 
+[1.0.10]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.10
 [1.0.9]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.9
 [1.0.8]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.8
 [1.0.7]: https://github.com/ttscoff/swift-markdown-editing-plus/releases/tag/v1.0.7
